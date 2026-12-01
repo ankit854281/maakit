@@ -31,7 +31,8 @@
     const o = load(), isDef = /Defaulter|Statement|Zero Due/i.test((REP[R] || {}).title || '');
     const short = COLS.filter(c => SHORT.includes(c));
     return { cols: o.colsFor && o.colsFor[R] ? o.colsFor[R].filter(c => COLS.includes(c)) : (isDef && short.length >= 4 ? short : COLS.slice()),
-      orient: o.orient || (isDef ? 'landscape' : 'portrait'), paper: o.paper || 'A4', size: o.size || 10, group: o.group != null ? o.group : COLS.includes('Class'), sign: o.sign != null ? o.sign : isDef };
+      orient: o.orient || (isDef ? 'landscape' : 'portrait'), paper: o.paper || 'A4', size: o.size || 10, group: COLS.includes('Class'),   // owner 1 Dec 2026: 'all print karne par har class ka alag page' — always, not remembered
+      sign: o.sign != null ? o.sign : isDef };
   }
   window.frPrintSetup = function () {
     if (!grab()) return window.print();
@@ -49,7 +50,7 @@
         <select id="psO"><option value="landscape" ${OPT.orient === 'landscape' ? 'selected' : ''}>Landscape (wide)</option><option value="portrait" ${OPT.orient === 'portrait' ? 'selected' : ''}>Portrait</option></select>
         <select id="psP"><option ${OPT.paper === 'A4' ? 'selected' : ''}>A4</option><option ${OPT.paper === 'Legal' ? 'selected' : ''}>Legal</option></select>
         <select id="psS">${[8, 9, 10, 11, 12].map(n => `<option value="${n}" ${+OPT.size === n ? 'selected' : ''}>Font ${n}</option>`).join('')}</select></div>
-      <div class="ps-row">${COLS.includes('Class') ? `<label><input type="checkbox" id="psG" ${OPT.group ? 'checked' : ''}> Har class alag page par, class total ke saath</label>` : ''}
+      <div class="ps-row">${COLS.includes('Class') ? `<span class="ps-m" style="margin:0">✔ Har class alag page par chhapegi, class total ke saath, aur aakhir me summary page.</span>` : ''}
         <label><input type="checkbox" id="psR" ${OPT.sign ? 'checked' : ''}> Khaali column "Remark / Sign" jodein</label></div>
       <div class="ps-row" style="justify-content:flex-end"><button class="btn alt" id="psX">Cancel</button> <button class="btn" id="psGo">🖨 Print</button></div></div></div>`;
     el.querySelectorAll('[data-col]').forEach(c => c.onchange = () => { const v = c.dataset.col; OPT.cols = c.checked ? COLS.filter(x => x === v || OPT.cols.includes(x)) : OPT.cols.filter(x => x !== v); });
@@ -57,9 +58,9 @@
     el.querySelector('#psX').onclick = () => { el.innerHTML = ''; };
     el.querySelector('#psGo').onclick = () => {
       OPT.orient = el.querySelector('#psO').value; OPT.paper = el.querySelector('#psP').value; OPT.size = +el.querySelector('#psS').value;
-      OPT.group = !!(el.querySelector('#psG') || {}).checked; OPT.sign = el.querySelector('#psR').checked;
+      OPT.group = COLS.includes('Class'); OPT.sign = el.querySelector('#psR').checked;
       if (!OPT.cols.length) return alertBox('Kam se kam ek column chuniye.');
-      const o = load(); o.orient = OPT.orient; o.paper = OPT.paper; o.size = OPT.size; o.group = OPT.group; o.sign = OPT.sign; o.colsFor = Object.assign({}, o.colsFor, { [R]: OPT.cols }); save(o);
+      const o = load(); o.orient = OPT.orient; o.paper = OPT.paper; o.size = OPT.size; o.sign = OPT.sign; o.colsFor = Object.assign({}, o.colsFor, { [R]: OPT.cols }); save(o);
       el.innerHTML = ''; doPrint();
     };
   }
