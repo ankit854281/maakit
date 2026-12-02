@@ -43,17 +43,28 @@
   // ---------------- pages ----------------
   const head = (title) => `<div class="hd"><img src="img/snmsis-logo.png" alt=""><div class="t"><h1>${esc(String(H.school).toUpperCase())}</h1><p>${ADDR}</p></div><img src="img/snmsis-logo.png" alt="" style="visibility:hidden"></div>
     <div class="ttl">${esc(title)}</div>`;
-  const rcTxt = r => 'Receipt No. ' + esc(r.no) + (r.mode ? ', ' + esc(r.mode) : '') + (r.session && r.session !== H.ses ? ' — towards session ' + esc(r.session) + ' dues' : '');
+  const rcTxt = r => (r.date ? dmy(r.date) + ' · ' : '') + 'Receipt No. ' + esc(r.no) + (r.mode ? ', ' + esc(r.mode) : '') + (r.session && r.session !== H.ses ? ' — towards session ' + esc(r.session) + ' dues' : '');
+  // owner, 2 Dec 2026 ("payment date to bhi dikhaye"): which receipt paid which month — from the receipt lines' months
+  const M3 = MONS.map(m => m.slice(0, 3).toLowerCase());
+  function paidOn(k) {
+    const o = {};
+    k.receipts.forEach(r => (r.lines || []).forEach(l => String(l.months || '').split(/[^A-Za-z]+/).forEach(w => {
+      const i = M3.indexOf(w.slice(0, 3).toLowerCase()); if (i < 0 || !w) return; const m = MONS[i];
+      (o[m] = o[m] || []); if (!o[m].some(x => x.no === r.no)) o[m].push({ no: r.no, date: r.date }); })));
+    Object.values(o).forEach(L => L.sort((a, b) => String(a.date).localeCompare(String(b.date))));
+    return o;
+  }
   function monthTable(k, c) {
     if (!c.hasMonths && !(c.oldDue > 0)) return '';
+    const PO = paidOn(k), pon = m => (PO[m] || []).map(x => `${dmy(x.date)} <span class="mut">(${esc(x.no)})</span>`).join('<br>') || '—';
     let tF = 0, tP = 0, tC = 0, tB = 0;
     const rows = c.months.map(m => { const L = c.byM.get(m), f = L.reduce((n, h) => n + h.amt, 0), p = L.reduce((n, h) => n + h.paid, 0), cn = L.reduce((n, h) => n + h.conc, 0), b = L.reduce((n, h) => n + Math.max(0, h.due), 0), now = L.some(h => h.now);
       tF += f; tP += p; tC += cn; tB += b;
       const st = b <= 0 ? '<span class="st ok">Paid</span>' : !now ? '<span class="st up">Not yet due</span>' : (p + cn > 0 ? '<span class="st pt">Partly paid</span>' : '<span class="st du">Due</span>');
-      return `<tr class="${b <= 0 ? '' : now ? 'due' : 'up'}"><td>${esc(monY(m))}</td><td class="n">${rs(f)}</td><td class="n">${p ? rs(p) : '—'}</td><td class="n">${cn ? rs(cn) : '—'}</td><td class="n ${b > 0 && now ? 'red' : ''}">${b ? rs(b) : '—'}</td><td>${st}</td></tr>`; }).join('');
-    const old = c.oldDue > 0 ? `<tr class="due"><td>Previous session dues</td><td class="n">${rs(c.oldDue)}</td><td class="n">—</td><td class="n">—</td><td class="n red">${rs(c.oldDue)}</td><td><span class="st du">Due</span></td></tr>` : '';
-    return `<table class="mt"><tr><th>Month</th><th class="n">Fee</th><th class="n">Paid</th><th class="n">Concession</th><th class="n">Balance</th><th>Status</th></tr>${old}${rows}
-      <tr class="tot"><td>Total</td><td class="n">${rs(tF + (c.oldDue > 0 ? c.oldDue : 0))}</td><td class="n">${rs(tP)}</td><td class="n">${tC ? rs(tC) : '—'}</td><td class="n">${rs(tB + (c.oldDue > 0 ? c.oldDue : 0))}</td><td></td></tr></table>`;
+      return `<tr class="${b <= 0 ? '' : now ? 'due' : 'up'}"><td>${esc(monY(m))}</td><td class="n">${rs(f)}</td><td class="n">${p ? rs(p) : '—'}</td><td class="n">${cn ? rs(cn) : '—'}</td><td class="n ${b > 0 && now ? 'red' : ''}">${b ? rs(b) : '—'}</td><td class="pd">${pon(m)}</td><td>${st}</td></tr>`; }).join('');
+    const old = c.oldDue > 0 ? `<tr class="due"><td>Previous session dues</td><td class="n">${rs(c.oldDue)}</td><td class="n">—</td><td class="n">—</td><td class="n red">${rs(c.oldDue)}</td><td class="pd">—</td><td><span class="st du">Due</span></td></tr>` : '';
+    return `<table class="mt"><tr><th>Month</th><th class="n">Fee</th><th class="n">Paid</th><th class="n">Concession</th><th class="n">Balance</th><th>Paid on (Receipt)</th><th>Status</th></tr>${old}${rows}
+      <tr class="tot"><td>Total</td><td class="n">${rs(tF + (c.oldDue > 0 ? c.oldDue : 0))}</td><td class="n">${rs(tP)}</td><td class="n">${tC ? rs(tC) : '—'}</td><td class="n">${rs(tB + (c.oldDue > 0 ? c.oldDue : 0))}</td><td></td><td></td></tr></table>`;
   }
   function kidBox(k) {
     const c = calc(k), upto = H.upto + ' ' + H.uptoYear;

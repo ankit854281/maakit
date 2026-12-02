@@ -98,7 +98,7 @@ function db_day_rcpts(PDO $db, string $date): array {
     foreach ($db->query("SELECT d FROM sch_records WHERE k='ofcRcpt' AND deleted=0") as $row) {
         $r = json_decode((string)$row['d'], true);
         if (!is_array($r) || (string)($r['date'] ?? '') !== $date || ($r['status'] ?? '') === 'Cancelled') continue;
-        $out[] = ['no' => (string)$r['no'], 'session' => (string)($r['session'] ?? ''), 'sid' => (string)($r['sid'] ?? ''), 'name' => (string)($r['name'] ?? ''),
+        $out[] = ['no' => (string)$r['no'], 'date' => $date, 'session' => (string)($r['session'] ?? ''), 'sid' => (string)($r['sid'] ?? ''), 'name' => (string)($r['name'] ?? ''),
             'cls' => (string)($r['cls'] ?? ''), 'section' => (string)($r['section'] ?? ''), 'amt' => round(((int)($r['received'] ?? 0)) / 100), 'mode' => (string)($r['mode'] ?? ''),
             'by' => (string)($r['by'] ?? ''), 'time' => (string)($r['time'] ?? '')];
     }
