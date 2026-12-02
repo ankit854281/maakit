@@ -91,6 +91,24 @@ $rows = array_values(array_filter($D['rows'], fn($r) => !in_array($r['status'], 
 // Online payment QR on the bill (24 Nov 2026, owner: "demand bill me QR — pay karte he fee update, receipt bhi bankar chala jaye"):
 // a signed pay.php link for the children on the bill, only when the school's Razorpay keys are set and the session is taken here.
 $PAYON = fp_ready() && ofc_live($ses);
+/** Owner, 2 Dec 2026 ("do jan ka fee phone se add kiya vo nahi show kar raha"): every Fee Receipt of one date from ANY session —
+ *  old-session dues are taken in the old session's series, so fr_dues($ses) alone missed them. Rupees. Cancelled left out. */
+function db_day_rcpts(PDO $db, string $date): array {
+    $out = [];
+    foreach ($db->query("SELECT d FROM sch_records WHERE k='ofcRcpt' AND deleted=0") as $row) {
+        $r = json_decode((string)$row['d'], true);
+        if (!is_array($r) || (string)($r['date'] ?? '') !== $date || ($r['status'] ?? '') === 'Cancelled') continue;
+        $out[] = ['no' => (string)$r['no'], 'session' => (string)($r['session'] ?? ''), 'sid' => (string)($r['sid'] ?? ''), 'name' => (string)($r['name'] ?? ''),
+            'cls' => (string)($r['cls'] ?? ''), 'section' => (string)($r['section'] ?? ''), 'amt' => round(((int)($r['received'] ?? 0)) / 100), 'mode' => (string)($r['mode'] ?? ''),
+            'by' => (string)($r['by'] ?? ''), 'time' => (string)($r['time'] ?? '')];
+    }
+    usort($out, fn($x, $y) => strcmp($x['session'] . '|' . str_pad(preg_replace('/\D/', '', $x['no']), 8, '0', STR_PAD_LEFT), $y['session'] . '|' . str_pad(preg_replace('/\D/', '', $y['no']), 8, '0', STR_PAD_LEFT)));
+    return $out;
+}
+function db_attach_day(array $kids, array $day): array {
+    $by = []; foreach ($day as $x) $by[$x['sid']][] = $x;
+    return array_map(fn($k) => $k + ['day' => $by[$k['sid']] ?? []], $kids);
+}
 function db_pay(array $kids, string $ses): string { return $GLOBALS['PAYON'] ? fp_url(fp_token($ses, array_column($kids, 'sid'), $GLOBALS['DB_UPTO'])) : ''; }
 
 try {
@@ -109,6 +127,7 @@ case 'bill': {
     if ($role === 'teacher' && !$feeCaller()) { $ok = false; foreach ((array)sch_rec_get('classes', 'main') as $c) if (($c['c'] ?? '') === $me['cls'] && ($c['ct'] ?? '') === $tid) $ok = true;
         if (!$ok) sch_fail('Only the class teacher of class ' . $me['cls'] . ' (or the school\'s fee caller) can open this bill.', 403); }
     $kids = array_map('db_bill', $single ? [$me] : db_family($me, $rows));
+    $bd = (string)($_GET['date'] ?? ''); if ($bd !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $bd)) $kids = db_attach_day($kids, db_day_rcpts($db, $bd));
     sch_log($u, 'Demand bill', 'Opened demand bill of ' . $me['name'] . ' (' . $me['cls'] . ')' . (count($kids) > 1 ? ' with ' . (count($kids) - 1) . ' sibling(s)' : ''));
     sch_json(db_head($set, $ses, $D) + ['kids' => $kids, 'pay' => db_pay($kids, $ses)]);
 }
@@ -135,11 +154,15 @@ case 'paid': {
     // Families whose child has a receipt on the date; each family once (all brothers/sisters, same rule as the Sibling Demand Bill).
     $date = (string)($_GET['date'] ?? date('Y-m-d'));
     $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $date); if (!$dt || $dt->format('Y-m-d') !== $date) sch_fail('Choose a valid date.');
-    $payers = array_values(array_filter($rows, fn($r) => (bool)array_filter($r['receipts'], fn($x) => (string)$x['date'] === $date)));
+    // Every receipt of the date from any session (old-session dues included); a family is shown when one of its children has one.
+    $day = db_day_rcpts($db, $date); $paidSid = array_flip(array_column($day, 'sid'));
+    $payers = array_values(array_filter($rows, fn($r) => isset($paidSid[$r['sid']])));
     usort($payers, fn($x, $y) => db_cls_ord($x['cls']) <=> db_cls_ord($y['cls']) ?: strcasecmp($x['name'], $y['name']));
     $done = []; $fams = [];
-    foreach ($payers as $r) { if (isset($done[$r['sid']])) continue; $fam = db_family($r, $rows); foreach ($fam as $f) $done[$f['sid']] = true; $fams[] = array_map('db_bill', $fam); }
-    sch_json(db_head($set, $ses, $D) + ['day' => $date, 'families' => $fams]);
+    foreach ($payers as $r) { if (isset($done[$r['sid']])) continue; $fam = db_family($r, $rows); foreach ($fam as $f) $done[$f['sid']] = true; $fams[] = db_attach_day(array_map('db_bill', $fam), $day); }
+    // receipts whose child has no fee card in this session (left / inactive / TC): listed so the day's total still matches
+    $day = array_map(fn($x) => $x + ['shown' => isset($done[$x['sid']])], $day);
+    sch_json(db_head($set, $ses, $D) + ['day' => $date, 'families' => $fams, 'dayAll' => $day]);
 }
 default: sch_fail('Unknown action.');
 }

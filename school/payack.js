@@ -33,25 +33,36 @@
     const months = MONS.filter(m => byM.has(m)), owe = m => byM.get(m).reduce((n, h) => n + Math.max(0, h.due), 0), isNow = m => byM.get(m).some(h => h.now);
     let upTo = ''; if (!(k.total.oldDue > 0)) for (const m of months) { if (owe(m) > 0) break; upTo = m; }
     const dueNow = months.filter(m => isNow(m) && owe(m) > 0), dueLater = months.filter(m => !isNow(m) && owe(m) > 0);
-    const rc = k.receipts.filter(r => r.date === DAY);
+    // receipts of the day from any session (k.day, from the API) — else this session's receipts of that date
+    const rc = Array.isArray(k.day) ? k.day : k.receipts.filter(r => r.date === DAY).map(r => Object.assign({ session: H.ses }, r));
     return { upTo, dueNow, dueLater, nowAmt: k.total.now, laterAmt: Math.max(0, k.total.due - k.total.now), oldDue: k.total.oldDue,
-      dayAmt: rc.reduce((n, r) => n + r.amt, 0), dayRc: rc, sesPaid: k.total.received, hasMonths: months.length > 0 };
+      dayAmt: rc.reduce((n, r) => n + r.amt, 0), dayRc: rc, sesPaid: k.total.received, hasMonths: months.length > 0, months, byM };
   }
   const famTot = F => F.reduce((a, k) => { const c = calc(k); a.day += c.dayAmt; a.now += c.nowAmt; a.later += c.laterAmt; a.ses += c.sesPaid; return a; }, { day: 0, now: 0, later: 0, ses: 0 });
 
   // ---------------- pages ----------------
   const head = (title) => `<div class="hd"><img src="img/snmsis-logo.png" alt=""><div class="t"><h1>${esc(String(H.school).toUpperCase())}</h1><p>${ADDR}</p></div><img src="img/snmsis-logo.png" alt="" style="visibility:hidden"></div>
     <div class="ttl">${esc(title)}</div>`;
+  const rcTxt = r => 'Receipt No. ' + esc(r.no) + (r.mode ? ', ' + esc(r.mode) : '') + (r.session && r.session !== H.ses ? ' — towards session ' + esc(r.session) + ' dues' : '');
+  function monthTable(k, c) {
+    if (!c.hasMonths && !(c.oldDue > 0)) return '';
+    let tF = 0, tP = 0, tC = 0, tB = 0;
+    const rows = c.months.map(m => { const L = c.byM.get(m), f = L.reduce((n, h) => n + h.amt, 0), p = L.reduce((n, h) => n + h.paid, 0), cn = L.reduce((n, h) => n + h.conc, 0), b = L.reduce((n, h) => n + Math.max(0, h.due), 0), now = L.some(h => h.now);
+      tF += f; tP += p; tC += cn; tB += b;
+      const st = b <= 0 ? '<span class="st ok">Paid</span>' : !now ? '<span class="st up">Not yet due</span>' : (p + cn > 0 ? '<span class="st pt">Partly paid</span>' : '<span class="st du">Due</span>');
+      return `<tr class="${b <= 0 ? '' : now ? 'due' : 'up'}"><td>${esc(monY(m))}</td><td class="n">${rs(f)}</td><td class="n">${p ? rs(p) : '—'}</td><td class="n">${cn ? rs(cn) : '—'}</td><td class="n ${b > 0 && now ? 'red' : ''}">${b ? rs(b) : '—'}</td><td>${st}</td></tr>`; }).join('');
+    const old = c.oldDue > 0 ? `<tr class="due"><td>Previous session dues</td><td class="n">${rs(c.oldDue)}</td><td class="n">—</td><td class="n">—</td><td class="n red">${rs(c.oldDue)}</td><td><span class="st du">Due</span></td></tr>` : '';
+    return `<table class="mt"><tr><th>Month</th><th class="n">Fee</th><th class="n">Paid</th><th class="n">Concession</th><th class="n">Balance</th><th>Status</th></tr>${old}${rows}
+      <tr class="tot"><td>Total</td><td class="n">${rs(tF + (c.oldDue > 0 ? c.oldDue : 0))}</td><td class="n">${rs(tP)}</td><td class="n">${tC ? rs(tC) : '—'}</td><td class="n">${rs(tB + (c.oldDue > 0 ? c.oldDue : 0))}</td><td></td></tr></table>`;
+  }
   function kidBox(k) {
     const c = calc(k), upto = H.upto + ' ' + H.uptoYear;
-    return `<div class="kid"><h3>${esc(k.name)} <span>· Class ${esc(k.cls)}${k.section ? '-' + esc(k.section) : ''}${k.adm ? ' · Adm. No. ' + esc(k.adm) : ''}</span></h3><table>
-      <tr><td>Amount received on ${dmy(DAY)}</td><td><span class="amt grn">${rs(c.dayAmt)}</span>${c.dayRc.length ? ` <span class="mut">(Receipt No. ${c.dayRc.map(r => esc(r.no) + (r.mode ? ', ' + esc(r.mode) : '')).join('; ')})</span>` : ' <span class="mut">(no payment on this date)</span>'}</td></tr>
-      <tr><td>Total received in session ${esc(H.ses)}</td><td class="amt">${rs(c.sesPaid)}</td></tr>
-      <tr><td>Fees paid up to</td><td class="amt">${c.upTo ? esc(monY(c.upTo)) : c.oldDue > 0 ? '<span class="red">Previous session dues pending</span>' : '<span class="mut">—</span>'}</td></tr>
-      ${c.oldDue > 0 ? `<tr><td>Previous session dues outstanding</td><td class="amt red">${rs(c.oldDue)}</td></tr>` : ''}
-      <tr><td>Outstanding (payable till ${esc(upto)})</td><td>${c.nowAmt > 0 ? `<span class="amt red">${rs(c.nowAmt)}</span>${c.dueNow.length ? ' <span class="mut">for ' + esc(range(c.dueNow)) + (c.oldDue > 0 ? ' and previous session' : '') + '</span>' : c.oldDue > 0 ? ' <span class="mut">previous session</span>' : ''}` : '<span class="amt grn">Nil — all dues cleared till ' + esc(upto) + '</span>'}</td></tr>
-      ${c.laterAmt > 0 ? `<tr><td>Instalments not yet due</td><td><span class="amt">${rs(c.laterAmt)}</span> <span class="mut">for ${esc(range(c.dueLater))}</span></td></tr>` : ''}
-      <tr><td>Total balance for the session</td><td class="amt ${c.nowAmt + c.laterAmt > 0 ? 'red' : 'grn'}">${rs(c.nowAmt + c.laterAmt)}</td></tr></table></div>`;
+    return `<div class="kid"><h3>${esc(k.name)} <span>· Class ${esc(k.cls)}${k.section ? '-' + esc(k.section) : ''}${k.adm ? ' · Adm. No. ' + esc(k.adm) : ''}</span></h3>
+      <div class="kv"><div><span>Paid on ${dmy(DAY)}</span><b class="grn">${rs(c.dayAmt)}</b></div><div><span>Fees paid up to</span><b>${c.upTo ? esc(monY(c.upTo)) : c.oldDue > 0 ? 'Previous dues pending' : '—'}</b></div>
+        <div><span>Outstanding till ${esc(upto)}</span><b class="${c.nowAmt > 0 ? 'red' : 'grn'}">${c.nowAmt > 0 ? rs(c.nowAmt) : 'Nil'}</b></div><div><span>Balance for full session</span><b>${rs(c.nowAmt + c.laterAmt)}</b></div></div>
+      <p class="rcl">${c.dayRc.length ? c.dayRc.map(r => rs(r.amt) + ' — ' + rcTxt(r)).join('<br>') : 'No payment on this date.'}${c.sesPaid ? ` · Total paid in session ${esc(H.ses)}: <b>${rs(c.sesPaid)}</b>` : ''}</p>
+      ${monthTable(k, c)}
+      ${c.nowAmt > 0 ? `<p class="rcl"><b>Pending months:</b> ${esc(range(c.dueNow))}${c.oldDue > 0 ? (c.dueNow.length ? ' and ' : '') + 'previous session dues' : ''} — <b class="red">${rs(c.nowAmt)}</b> to be paid now.${c.laterAmt > 0 ? ` ${esc(range(c.dueLater))} (${rs(c.laterAmt)}) will fall due later.` : ''}</p>` : `<p class="rcl grn"><b>No dues till ${esc(upto)}.</b>${c.laterAmt > 0 ? ` ${esc(range(c.dueLater))} (${rs(c.laterAmt)}) will fall due later.` : ''}</p>`}</div>`;
   }
   function famPage(F) {
     const T = famTot(F), k0 = F[0], upto = H.upto + ' ' + H.uptoYear, many = F.length > 1;
@@ -78,7 +89,8 @@
         ${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${r.F.map(k => `<b>${esc(k.name)}</b> <span class="mut">${esc(k.cls)}</span>`).join('<br>')}</td><td>${esc(r.F[0].father || '')}<br><span class="mut">${esc(phone10(r.F[0].mobile))}</span></td>
           <td>${esc(r.rc.join(', '))}</td><td class="n grn"><b>${rs(r.T.day)}</b></td><td>${r.F.map(k => { const c = calc(k); return esc(c.upTo ? monY(c.upTo) : c.oldDue > 0 ? 'Prev. session due' : '—'); }).join('<br>')}</td><td class="n ${r.T.now > 0 ? 'red' : ''}">${rs(r.T.now)}</td></tr>`).join('')}
         <tr class="tot"><td colspan="4">Total — ${rows.length} famil${rows.length === 1 ? 'y' : 'ies'}, ${G.kids} student${G.kids === 1 ? '' : 's'}</td><td class="n grn">${rs(G.day)}</td><td></td><td class="n red">${rs(G.now)}</td></tr></table>
-      <div class="note">Total collection on ${dmy(DAY)}: <b>${rs(G.day)}</b>. Outstanding of these families after today's payments (payable till ${esc(upto)}): <b>${rs(G.now)}</b>.</div>
+      ${(H.dayAll || []).some(x => !x.shown) ? `<p class="rcl">Also received on ${dmy(DAY)} from students without a ${esc(H.ses)} fee card: ${(H.dayAll || []).filter(x => !x.shown).map(x => esc(x.name) + ' (' + esc(x.cls) + ', Receipt ' + esc(x.no) + ') ' + rs(x.amt)).join('; ')}.</p>` : ''}
+      <div class="note">Total collection on ${dmy(DAY)}: <b>${rs((H.dayAll || []).length ? (H.dayAll || []).reduce((n, x) => n + x.amt, 0) : G.day)}</b>. Outstanding of these families after today's payments (payable till ${esc(upto)}): <b>${rs(G.now)}</b>.</div>
       <div class="sign"><span>Accountant</span><span>Principal</span><span>Chairman</span></div>
       <div class="foot">Computer-generated summary from the Fee Receipt records. Cancelled receipts are excluded.</div></div>`;
   }
@@ -93,11 +105,13 @@
   function drawList() {
     VIEW = 'list'; bar();
     const T = FAMS.reduce((a, F) => { const t = famTot(F); return { day: a.day + t.day, now: a.now + t.now }; }, { day: 0, now: 0 });
-    $('kp').innerHTML = `<div><span>Families paid on ${dmy(DAY)}</span><b>${FAMS.length}</b></div><div><span>Amount received</span><b class="grn">${rs(T.day)}</b></div><div><span>Their outstanding now</span><b class="red">${rs(T.now)}</b></div>`;
+    const ALL = H.dayAll || [], miss = ALL.filter(x => !x.shown), allAmt = ALL.reduce((n, x) => n + x.amt, 0);
+    $('kp').innerHTML = `<div><span>Receipts on ${dmy(DAY)}</span><b>${ALL.length}</b></div><div><span>Total collection</span><b class="grn">${rs(allAmt)}</b></div><div><span>Families</span><b>${FAMS.length}</b></div><div><span>Their outstanding now</span><b class="red">${rs(T.now)}</b></div>`;
     const q = Q.trim().toLowerCase(), L = FAMS.map((F, i) => ({ F, i })).filter(x => !q || x.F.some(k => [k.name, k.father, k.mobile, k.adm].join(' ').toLowerCase().includes(q)));
     $('fl').innerHTML = L.map(({ F, i }) => { const t = famTot(F); return `<div class="fi"><div><b>${F.map(k => esc(k.name) + ' <small style="display:inline">(' + esc(k.cls) + ')</small>').join(', ')}</b><small>${esc(F[0].father || '')} · ${esc(phone10(F[0].mobile))}</small></div>
       <div class="am"><b class="grn">${rs(t.day)}</b><small>Outstanding ${rs(t.now)}</small></div><button data-f="${i}">Open</button></div>`; }).join('')
       || `<div class="msg">No fee receipt found for ${dmy(DAY)}.</div>`;
+    if (miss.length) $('fl').innerHTML += `<div class="fi" style="display:block;background:#FFF8E6"><b>Receipts of ${dmy(DAY)} without a ${esc(H.ses)} fee card (student left / inactive / no card) — not in the list above:</b>${miss.map(x => `<small>${esc(x.name)} (${esc(x.cls)}) · Receipt ${esc(x.no)} (${esc(x.session)}) · ${rs(x.amt)} ${esc(x.mode)}</small>`).join('')}</div>`;
     $('out').innerHTML = '';
   }
   function show(view, idx) {
@@ -123,7 +137,7 @@
     catch (e) { $('bar').innerHTML = ''; $('out').innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
   }
   async function openSid(sid) {
-    try { const r = await get('demandbill_api.php?a=bill&sid=' + encodeURIComponent(sid)); H = r; FAMS = [r.kids]; show('fam', 0); }
+    try { const r = await get('demandbill_api.php?a=bill&sid=' + encodeURIComponent(sid) + '&date=' + encodeURIComponent(DAY)); H = r; FAMS = [r.kids]; show('fam', 0); }
     catch (e) { $('out').innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
   }
   document.addEventListener('click', e => {
