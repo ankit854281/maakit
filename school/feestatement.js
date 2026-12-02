@@ -94,12 +94,76 @@
     const names = list.map(x => x.D.student.name);
     const pages = (list.length > 1 ? [familyPage(list, cur)] : []).concat(list.map((x, i) => childPage(x.D, names, i, list.length, cur, today)));
     $('out').innerHTML = pages.join('');
-    $('pr').style.display = ''; $('sh').style.display = navigator.share ? '' : 'none';
+    ['pr', 'dl', 'sh', 'mk'].forEach(k => { $(k).style.display = ''; });
     document.title = 'Fee Statement — ' + D.student.name + ' (' + D.student.cls + ')' + (list.length > 1 ? ' + ' + (list.length - 1) + ' bhai/behen' : '');
+    CUR = { sids: list.map(x => x.D.student.id), names: names, phone: phone10(D.student.phone), due: list.reduce((a, x) => a + x.z.dueToday, 0),
+      school: D.school || '', file: ('Fee-Statement-' + D.student.name + '-' + D.student.cls).replace(/[^A-Za-z0-9\-]+/g, '-').replace(/-+/g, '-') + '.pdf' };
+    shareState(); loadShared();
   }
+
+  // ---------------- PDF download / share + "shared" mark (owner, 2 Dec 2026) ----------------
+  // The PDF is drawn from the same pages that print (A4 width), so it looks the same on every phone. Libraries load only here.
+  let CUR = null, PDFLIB = null;
+  function toast(t, ms) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = 'none'; }, ms || 5000); }
+  async function post(path, body) { const r = await fetch(path, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-School-Token': tok() }, body: JSON.stringify(body) }); let j = null; try { j = await r.json(); } catch (e) {}
+    if (!r.ok || !j || !j.ok) throw Error((j && j.error) || 'Server problem. Please try again.'); return j; }
+  const loadJs = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(Error('PDF tool load nahi hua. Internet check karke dobara dabaiye.')); document.head.appendChild(s); });
+  async function libs() { if (!PDFLIB) PDFLIB = (async () => { await loadJs('vendor/html2canvas.min.js'); await loadJs('vendor/jspdf.umd.min.js'); })(); try { await PDFLIB; } catch (e) { PDFLIB = null; throw e; } }
+  async function makePdf() {
+    await libs();
+    const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    const W = 194, H = 281, M = 8; let first = true;
+    document.body.classList.add('cap');
+    try {
+      for (const el of document.querySelectorAll('#out .pg')) {
+        const cv = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', windowWidth: 900, logging: false });
+        const slice = Math.floor(cv.width * H / W);                 // canvas pixels that fit on one A4 page
+        for (let y = 0; y < cv.height; y += slice) {
+          const h = Math.min(slice, cv.height - y), part = document.createElement('canvas'); part.width = cv.width; part.height = h;
+          part.getContext('2d').drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+          if (!first) pdf.addPage(); first = false;
+          pdf.addImage(part.toDataURL('image/jpeg', 0.9), 'JPEG', M, M, W, h * W / cv.width);
+        }
+      }
+    } finally { document.body.classList.remove('cap'); }
+    return pdf.output('blob');
+  }
+  function download(blob) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = CUR.file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+  async function mark(how) {
+    try { const r = await post('stmtshare_api.php?a=mark', { sids: CUR.sids, how }); CUR.shared = { date: r.date, by: r.by, how }; shareState(); }
+    catch (e) { toast('PDF ho gaya, par "shared" mark nahi hua: ' + e.message, 8000); }
+  }
+  const HOW = { 'pdf-share': 'PDF share', 'pdf-download': 'PDF download', print: 'print', manual: 'mark kiya' };
+  function shareState() {
+    const el = $('shst'); if (!CUR) return; el.style.display = '';
+    if (CUR.shared) { el.className = 'shst ok'; el.textContent = '✅ Shared ' + dmy(CUR.shared.date) + ' · ' + (CUR.shared.by || '') + ' · ' + (HOW[CUR.shared.how] || '') + (CUR.sids.length > 1 ? ' · poori family (' + CUR.sids.length + ' bachche)' : ''); $('mk').textContent = '↩ Undo shared'; }
+    else { el.className = 'shst'; el.textContent = '⏳ Is family ko statement abhi share nahi hua.' + (CUR.sids.length > 1 ? ' (' + CUR.sids.length + ' bachche ek hi PDF mein)' : ''); $('mk').textContent = '✔ Mark shared'; }
+  }
+  async function loadShared() {   // what the share list already knows about this family
+    try { const r = await get('stmtshare_api.php?a=status&sids=' + encodeURIComponent(CUR.sids.join(','))); const mine = r.rows;
+      CUR.shared = mine.length && mine.every(x => x.shared) ? mine.map(x => x.shared).sort((a, b) => b.date.localeCompare(a.date))[0] : null; shareState(); } catch (e) { /* list is optional here */ }
+  }
+  async function busy(btn, fn) { const t = btn.textContent; btn.disabled = true; btn.textContent = '⏳ PDF ban raha hai…'; try { await fn(); } catch (e) { toast(e.message, 8000); } finally { btn.disabled = false; btn.textContent = t; } }
+  $('dl').addEventListener('click', () => busy($('dl'), async () => { const b = await makePdf(); download(b); toast('PDF download ho gaya: ' + CUR.file); await mark('pdf-download'); }));
+  $('sh').addEventListener('click', () => busy($('sh'), async () => {
+    const b = await makePdf(), f = new File([b], CUR.file, { type: 'application/pdf' });
+    const text = 'Namaste 🙏 ' + CUR.school + ' se ' + CUR.names.join(', ') + ' ka fee statement (PDF). Aaj tak ka baaki: ' + rs(CUR.due) + '.';
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f], title: document.title, text }); } catch (e) { if (e && e.name === 'AbortError') return toast('Share band kar diya — mark nahi hua.'); throw e; }
+      await mark('pdf-share'); toast('Share ho gaya ✅');
+    } else {   // computer browser without file share: download, then open the parent's WhatsApp chat to attach it
+      download(b);
+      const a = document.createElement('a'); a.href = 'https://wa.me/' + (CUR.phone ? '91' + CUR.phone : '') + '?text=' + encodeURIComponent(text); a.target = '_blank'; a.rel = 'noopener'; a.click();
+      await mark('pdf-share'); toast('PDF download ho gaya aur WhatsApp chat khul gayi — 📎 se PDF attach karke bhej dijiye.', 9000);
+    }
+  }));
+  $('mk').addEventListener('click', async () => {
+    try { if (CUR.shared) { await post('stmtshare_api.php?a=unmark', { sids: CUR.sids }); CUR.shared = null; shareState(); toast('Shared mark hata diya.'); }
+      else { await mark('manual'); toast('Shared mark ho gaya ✅'); } } catch (e) { toast(e.message, 8000); }
+  });
+  window.addEventListener('afterprint', () => { if (CUR && !CUR.shared) toast('Print / PDF save kiya? Parent ko diya ho to "✔ Mark shared" dabaiye.', 8000); });
   $('q').addEventListener('input', e => search(e.target.value));
   $('list').addEventListener('click', e => { const b = e.target.closest('button[data-sid]'); if (b) { history.replaceState(null, '', '?sid=' + encodeURIComponent(b.dataset.sid) + (/[?&]tk=sal/.test(location.search) ? '&tk=sal' : '')); open(b.dataset.sid); } });
   $('pr').addEventListener('click', () => window.print());
-  $('sh').addEventListener('click', () => { if (navigator.share) navigator.share({ title: document.title, url: location.href }).catch(() => {}); });
   const sid = new URLSearchParams(location.search).get('sid'); if (sid) open(sid);
 })();

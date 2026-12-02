@@ -1,8 +1,8 @@
 <?php
 // Full fee statement of one child — every session from 2024-25 to the current one, month by month, and the current session up to
 // March (owner, 24 Nov 2026: "Astha Tiwari class 10 ka fee pura detail 2024 session se aaj tak, Chairman Sir ko dena hai — ye session
-// pura March tak"). Opened from the Chairman app profile ("📄 Full fee statement") and the ERP; ?sid=… opens a child directly,
-// without it a search box. Data: feecollect_api.php?a=statement (read only). A4 print / Save as PDF.
+// pura March tak"). Opened from the Chairman app profile ("📄 Full fee statement") and the ERP (Fee Report › Fee Statement — Share, 2 Dec 2026: real PDF download / share + "shared" mark, stmtshare_api.php); ?sid=… opens a child directly,
+// without it a search box. Data: feecollect_api.php?a=statement (read only). A4 print, PDF download and PDF share (vendor/html2canvas + vendor/jspdf, loaded only when asked).
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'");
@@ -24,9 +24,15 @@ h3{margin:12px 0 2px;font-size:14px;color:#17324D;border-left:4px solid #E0A100;
 .big{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.big div{border:1px solid #dfe5ec;border-radius:8px;padding:6px 8px}.big span{display:block;font-size:11px;color:#556}.big b{font-size:15px}.red{color:#B30000}.grn{color:#1D6B2F}
 .sign{display:flex;justify-content:space-between;margin-top:26px;font-size:12px}.sign span{border-top:1px solid #333;padding-top:3px;min-width:150px;text-align:center}
 .msg{max-width:820px;margin:20px auto;text-align:center;color:#455}
+.bar button.g{background:#1D6B2F}.bar button.l{background:#E2E8F0;color:#17202a}.bar button:disabled{opacity:.6;cursor:wait}
+.shst{max-width:820px;margin:0 auto 8px;padding:8px 12px;border-radius:10px;font-size:13.5px;background:#FFF8E6;border:1px solid #F2D58A}.shst.ok{background:#EEF8F0;border-color:#CFE8D6;color:#1D6B2F}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#17202a;color:#fff;padding:10px 14px;border-radius:10px;font-size:13px;display:none;z-index:9;max-width:92vw}
+/* PDF capture (owner, 2 Dec 2026): every page is drawn at A4 width whatever the screen */
+body.cap{overflow-x:auto}body.cap .bar,body.cap #list,body.cap .shst{display:none}body.cap #out{width:794px}body.cap .pg{width:794px;max-width:none;margin:0 0 10px;box-shadow:none}
 @media print{body{background:#fff}.bar,#list{display:none!important}.pg{box-shadow:none;margin:0;padding:0;max-width:none}.pg.pb{break-before:page}h3{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}}
 </style></head><body>
-<div class="bar"><input id="q" placeholder="Search child — name, class, father, mobile, adm. no." autocomplete="off"><button class="y" id="pr" style="display:none">🖨 Print / Save PDF</button><button id="sh" style="display:none">📤 Share</button></div>
+<div class="bar"><input id="q" placeholder="Search child — name, class, father, mobile, adm. no." autocomplete="off"><button class="y" id="pr" style="display:none">🖨 Print</button><button id="dl" style="display:none">⬇ PDF Download</button><button id="sh" class="g" style="display:none">📤 Share PDF</button><button id="mk" class="l" style="display:none">✔ Mark shared</button></div>
+<div id="shst" class="shst" style="display:none"></div><div id="toast"></div>
 <div id="list" style="max-width:820px;margin:0 auto"></div>
 <div id="out"><div class="msg">Search a child above, or open this page from the child's profile.</div></div>
 <script src="feestatement.js?v=<?= htmlspecialchars($v) ?>"></script>

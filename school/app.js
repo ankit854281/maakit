@@ -4183,6 +4183,9 @@ for (const role of ['principal','chairman','accountant','reception']) NAV[role].
 // Fee Reminder Slip (owner, 25 Nov 2026): printable reminder slips for every family with fee due + list of slips given.
 for (const role of ['principal','chairman','accountant','reception']) NAV[role].push(['feeslip','fa-receipt','Fee Reminder Slip']);
 VIEWS.feeslip=()=>'<iframe class="edu-iframe" title="Fee Reminder Slip" src="feeslip.php"></iframe>';
+// Fee Statement — Share (owner, 2 Dec 2026): full all-session statement with siblings, PDF download / share, shared vs not-shared list (stmtshare.php)
+for (const role of ['principal','chairman','accountant','reception']) NAV[role].push(['stmtshare','fa-file-pdf','Fee Statement — Share']);
+VIEWS.stmtshare=()=>'<iframe class="edu-iframe" title="Fee Statement — Share" src="stmtshare.php"></iframe>';
 VIEWS.callreport=()=>'<iframe class="edu-iframe" title="Fee Calling Report" src="callreport.php"></iframe>';
 VIEWS.feedash=()=>'<iframe class="edu-iframe" title="Fee Control Room" src="feedash.php?embed=1&session='+encodeURIComponent(viewSession())+(P&&P.tab?'&tab='+encodeURIComponent(P.tab):'')+(typeof classicOn==='function'&&classicOn()?'&look=classic':'')+'"></iframe>';
 VIEWS.feereports=()=>'<iframe class="edu-iframe" title="Fee Reports" src="feereports.php?embed=1&r='+encodeURIComponent(P&&P.r?P.r:'fee1')+(typeof classicOn==='function'&&classicOn()?'&look=classic':'')+'"></iframe>';
