@@ -14,6 +14,7 @@
   const isTr = n => /transport|van|bus|conveyance|vehicle/i.test(n);
   const dmy = d => d ? d.split('-').reverse().join('-') : '';
   let ST = null, SEARCH = '', CLS = '', SID = '', LD = null, UPTO = -1, AMT = null, MODE = 'Cash', BANK = '', REF = '', CHQ = '', LATE = '', REMARK = '', DONE = null, TODAY = null, BUSY = false;
+  const SENT = new Set();   // receipts sent on WhatsApp from the "Today's fee" list in this visit (shows ✅)
   const RECENT_KEY = 'fq_recent';
   const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } };
   const addRecent = id => { try { localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recent().filter(x => x !== id)].slice(0, 8))); } catch (e) { /* storage off */ } };
@@ -75,7 +76,8 @@
         ${L.map(s => `<div class="li" onclick="fqOpen('${esc(s.id)}')"><div><b>${esc(s.name)}</b><small>${esc(s.cls)}${s.section ? ' ' + esc(s.section) : ''} · ${esc(s.father || '')}${s.adm ? ' · Adm ' + esc(s.adm) : ''}</small></div>${s.ledger ? '<span class="tag n">Open ›</span>' : '<span class="tag r">No fee card</span>'}</div>`).join('') || (q || CLS ? '<p class="mut">No child found.</p>' : '')}</div>
       ${T ? `<div class="card"><h3>Today's fee <small class="mut">${dmy(T.date)}</small></h3><div class="kp"><div><span>Receipts</span><b>${T.receipts.filter(r => r.status !== 'Cancelled').length}</b></div><div><span>Total</span><b class="grn">${rs(T.total)}</b></div><div><span>Cash</span><b>${rs(T.byMode.Cash || 0)}</b></div></div>
         ${Object.keys(T.byMode).filter(m => m !== 'Cash').map(m => `<span class="tag n" style="margin-right:4px">${esc(m)} ${rs(T.byMode[m])}</span>`).join('')}
-        ${T.receipts.slice(0, 15).map(r => `<div class="li" style="cursor:default"><div><b>${esc(r.name)}</b><small>${esc(r.no)} · ${esc(r.cls)} · ${esc(r.time)} · ${esc(r.by)}</small></div><span class="tag ${r.status === 'Cancelled' ? 'r' : 'g'}">${r.status === 'Cancelled' ? 'Cancelled' : rs(r.received) + ' ' + esc(r.mode)}</span></div>`).join('')}</div>` : ''}`);
+        ${T.receipts.length ? `<p class="mut" style="margin:6px 0 2px">📲 dabaiye — parent ko aaj ka jama, kahan tak paid aur baaki WhatsApp par jayega. Parents App wale parents ko yeh apne aap notification mein bhi milta hai.</p>` : ''}
+        ${T.receipts.map(r => `<div class="li" style="cursor:default"><div><b>${esc(r.name)}</b><small>${esc(r.no)} · ${esc(r.cls)} · ${esc(r.time)} · ${esc(r.by)}</small></div><span class="tag ${r.status === 'Cancelled' ? 'r' : 'g'}">${r.status === 'Cancelled' ? 'Cancelled' : rs(r.received) + ' ' + esc(r.mode)}</span>${r.status !== 'Cancelled' && r.sid ? `<button class="btn" style="width:auto;margin-left:6px;padding:6px 10px" aria-label="Send ${esc(r.name)} receipt on WhatsApp" onclick="fqWaR('${esc(r.no)}')">${SENT.has(r.no) ? '✅' : '📲'}</button>` : ''}</div>`).join('')}</div>` : ''}`);
   }
   window.fqSearch = v => { SEARCH = v; clearTimeout(fqSearch.t); fqSearch.t = setTimeout(() => { draw(); const e = $('fqS'); if (e) { e.focus(); e.setSelectionRange(v.length, v.length); } }, 250); };
   window.fqCls = v => { CLS = v; draw(); };
@@ -149,7 +151,8 @@
       <button class="btn y full" onclick="fqWa()">📲 Send receipt on WhatsApp${s.phone ? ' (' + esc(s.phone) + ')' : ''}</button>
       <div class="row" style="margin-top:8px"><button class="btn" onclick="fqPrint()">🖨 Print</button><button class="btn go" onclick="fqNext()">Next child ›</button></div></div>`);
   }
-  window.fqWa = () => { const r = DONE, s = ST.students.find(x => x.id === r.sid) || {}, ph = String(s.phone || '').replace(/\D/g, '').slice(-10);
+  window.fqWaR = no => { const r = TODAY && TODAY.receipts.find(x => x.no === no); if (!r) return; SENT.add(no); fqWa(r); draw(); };
+  window.fqWa = (r = DONE) => { const s =ST.students.find(x => x.id === r.sid) || {}, ph = String(s.phone || '').replace(/\D/g, '').slice(-10);
     const a = document.createElement('a'); a.href = 'https://wa.me/' + (ph.length === 10 ? '91' + ph : '') + '?text=' + encodeURIComponent(rcText(r)); a.target = '_blank'; a.rel = 'noopener'; a.click(); };
   window.fqPrint = () => { const r = DONE, bridge = window.SNMSISFiles && typeof SNMSISFiles.printHtml === 'function', w = bridge ? null : window.open('', '_blank');
     if (!bridge && !w) return toast(/; wv\)/.test(navigator.userAgent) ? 'Update the Salary app (new version) to print or save PDF — or send it on WhatsApp.' : 'Allow pop-ups to print.');

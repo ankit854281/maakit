@@ -104,7 +104,10 @@ case 'today': {
     $out = []; $by = []; $tot = 0;
     foreach ($rcpts($ses) as $r) { if ($r['date'] !== $d) continue;
         $ok = ($r['status'] ?? '') !== 'Cancelled';
-        $out[] = ['no' => $r['no'], 'n' => $r['n'], 'name' => $r['name'], 'cls' => $r['cls'], 'received' => $r['received'], 'mode' => $r['mode'], 'by' => $r['by'], 'time' => $r['time'] ?? '', 'status' => $r['status'] ?? ''];
+        $out[] = ['no' => $r['no'], 'n' => $r['n'], 'name' => $r['name'], 'cls' => $r['cls'], 'received' => $r['received'], 'mode' => $r['mode'], 'by' => $r['by'], 'time' => $r['time'] ?? '', 'status' => $r['status'] ?? '',
+            // owner, 2 Dec 2026: WhatsApp from the "Today's fee" list — same text as after saving, so the full receipt fields are sent too
+            'sid' => $r['sid'] ?? '', 'section' => $r['section'] ?? '', 'date' => $r['date'], 'lines' => $r['lines'] ?? [], 'late' => (int)($r['late'] ?? 0),
+            'balanceAfter' => (int)($r['balanceAfter'] ?? 0), 'paidTill' => (string)($r['paidTill'] ?? ''), 'paidAfter' => $r['paidAfter'] ?? null];
         if ($ok) { $tot += $r['received']; $by[$r['mode']] = ($by[$r['mode']] ?? 0) + $r['received']; } }
     usort($out, fn($x, $y) => $y['n'] <=> $x['n']);
     sch_json(['ok' => true, 'date' => $d, 'receipts' => $out, 'total' => $tot, 'byMode' => $by]);

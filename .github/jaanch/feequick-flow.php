@@ -39,6 +39,7 @@ try {
     [$c] = fqreq('collect', $M, ['ses' => '2026-27', 'sid' => 'fq-2', 'alloc' => [['i' => 7, 'amt' => '800.00']], 'mode' => 'UPI', 'date' => $today, 'nonce' => $n()]); fq($c === 400, 'UPI without a deposit bank is refused');
     [$c] = fqreq('collect', $CH, ['ses' => '2026-27', 'sid' => 'fq-2', 'alloc' => [['i' => 7, 'amt' => '800.00']], 'mode' => 'Cash', 'date' => $today, 'nonce' => $n()]); fq($c === 403, 'Chairman cannot take fees');
     [$c, $t] = fqreq('today', $M, null, '&ses=2026-27'); fq($c === 200 && count($t['receipts']) === 2 && $t['total'] === 380000 && $t['byMode']['Cash'] === 280000 && $t['byMode']['UPI'] === 100000 && $t['receipts'][0]['no'] === '1-393', "today's fee " . json_encode($t));
+    $t0 = $t['receipts'][0]; fq($t0['sid'] === 'fq-1' && is_array($t0['lines']) && $t0['lines'] && is_int($t0['balanceAfter']) && array_key_exists('paidTill', $t0) && $t0['paidAfter'] !== null, "today's list carries the WhatsApp receipt fields " . json_encode($t0));
     [$c, $t] = fqreq('today', $CH, null, '&ses=2026-27'); fq($c === 200 && $t['total'] === 380000, 'Chairman sees today');
     echo "Quick Fee flow: OK\n";
 } finally { if (!$keep) { $clean(); if ($old !== null) sch_rec_put('settings', 'main', $old, 'principal'); } }

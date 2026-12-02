@@ -414,6 +414,13 @@ gf_check(!array_filter($NA['items'], fn($x) => ($x['sid'] ?? '') === 'g2'), "ano
 [, $NB] = $nf($PB); $hwN = array_values(array_filter($NB['items'], fn($x) => $x['kind'] === 'homework' && $x['sid'] === 'g2'));
 gf_check(count($hwN) >= 2 && str_contains($hwN[0]['title'], 'did not do Hindi homework'), 'homework-not-done notification missing');
 [, $NS] = $nf($PA, '&since=' . (time() + 60)); gf_check($NS['items'] === [], '"since" filter does not work');
+// fee receipt → parent notification (owner, 2 Dec 2026): own child only, amount, paid up to, balance
+foreach ([['1-901', 'g1'], ['1-902', 'g2']] as [$rn, $rs])
+    $pdo->prepare("REPLACE INTO sch_records (k,r,d,deleted,ver) VALUES ('ofcRcpt',?,?,0,1)")->execute(['2026-27|' . $rn, json_encode(['session' => '2026-27', 'no' => $rn, 'sid' => $rs, 'date' => date('Y-m-d'), 'received' => 300000, 'balanceAfter' => 450000, 'paidTill' => 'October 2026', 'mode' => 'Cash', 'status' => 'Cleared', 'at' => time() * 1000])]);
+[, $NF] = $nf($PA); $feeN = array_values(array_filter($NF['items'], fn($x) => $x['kind'] === 'fee'));
+gf_check(count($feeN) === 1 && $feeN[0]['sid'] === 'g1' && str_contains($feeN[0]['title'], '₹3,000') && str_contains($feeN[0]['body'], 'October 2026') && str_contains($feeN[0]['body'], '₹4,500'), 'fee receipt notification wrong ' . json_encode($feeN));
+[, $NK] = $nf($tok['g1']); gf_check(!array_filter($NK['items'], fn($x) => $x['kind'] === 'fee'), 'a student login got the fee notification');
+$pdo->exec("DELETE FROM sch_records WHERE k='ofcRcpt' AND r IN ('2026-27|1-901','2026-27|1-902')");
 [$c] = $nf($K); gf_check($c === 403, 'a teacher opened family notifications');
 
 // ================= PARENT CONNECTION: seen, evening sign, praise / care notes (famcare_api.php, 28 Nov 2026) =================

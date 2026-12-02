@@ -497,7 +497,7 @@ function vPFeedback() {
 // famnotif_api.php builds them from attendance, homework / copy checks, diary, leave, notices and replies. The bell on the home shows
 // the unread count; the Android app (MainActivity → NotifyJob) checks every 15–20 minutes and shows new ones as phone notifications.
 let FZN = { items: null, at: 0, busy: false };
-const FZN_IC = { praise: '⭐', care: '🩺', absent: '❌', leave: '🗓', homework: '📝', copy: '📒', diary: '📘', notice: '📢', reply: '💬' };
+const FZN_IC = { praise: '⭐', care: '🩺', absent: '❌', leave: '🗓', homework: '📝', copy: '📒', diary: '📘', notice: '📢', reply: '💬', fee: '💳' };
 function fzNSeen() { return +fzLS.get('sn_notif_seen', 0) || 0; }
 async function fzNLoad(force) {
   if (FZN.busy || (!force && FZN.items && Date.now() - FZN.at < 120000)) return; FZN.busy = true;

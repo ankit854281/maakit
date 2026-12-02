@@ -57,6 +57,19 @@ try {
         $add("tn|$r", (int)$d['at'], $d['kind'] === 'care' ? 'care' : 'praise', ($d['kind'] === 'care' ? '🩺 A note about ' : '⭐ Well done, ') . $first($sid) . ($d['kind'] === 'care' ? ' from ' : '! — ') . ($d['by'] ?? 'the teacher'), (string)$d['text'], 'phome', $sid); }
     foreach ($rows('famFb', false) as $r => [$d, $t]) if (($d['uid'] ?? '') === $u['uid'] && ($d['reply'] ?? '') !== '' && (int)($d['replyAt'] ?? 0) >= strtotime($from))
         $add("fb|$r", (int)$d['replyAt'], 'reply', 'The school replied to your message', mb_substr((string)$d['reply'], 0, 160), 'pfb');
+    // Owner, 2 Dec 2026: "aaj jo collection hai unko bhejna ho ke aaj itna paid kiye aur yahan se yahan tak baaki — one click me".
+    // Every fee receipt (Fee Receipt, Quick Fee, online pay) reaches the parent by itself: amount, paid up to, balance. Parents only.
+    if ($u['role'] === 'parent') {
+        $rsF = fn($p) => '₹' . number_format(((int)$p) / 100, 0, '.', ',');
+        $fq = $db->prepare("SELECT d, UNIX_TIMESTAMP(updated_at) t FROM sch_records WHERE k='ofcRcpt' AND deleted=0 AND updated_at >= ?");
+        $fq->execute([$from . ' 00:00:00']);
+        foreach ($fq as $row) { $d = json_decode((string)$row['d'], true); if (!is_array($d)) continue;
+            $sid = (string)($d['sid'] ?? ''); if (!in_array($sid, $ids, true) || ($d['status'] ?? '') === 'Cancelled' || (string)($d['date'] ?? '') < $from) continue;
+            $body = 'Receipt ' . ($d['no'] ?? '') . ' · ' . $fd((string)$d['date']) . ' · ' . ($d['mode'] ?? '') . '.'
+                . (($d['paidTill'] ?? '') !== '' ? ' Fee paid up to ' . $d['paidTill'] . '.' : '')
+                . ' Balance (session ' . ($d['session'] ?? '') . '): ' . $rsF($d['balanceAfter'] ?? 0) . '.';
+            $add('fee|' . ($d['session'] ?? '') . '|' . ($d['no'] ?? ''), (int)(($d['at'] ?? 0) / 1000) ?: (int)$row['t'], 'fee', 'Fee received ' . $rsF($d['received'] ?? 0) . ' · ' . $first($sid), $body, 'pfees', $sid); }
+    }
 
     $list = array_values(array_filter($N, fn($x) => $x['at'] > $since));
     usort($list, fn($a, $b) => $b['at'] <=> $a['at']);
