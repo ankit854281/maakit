@@ -36,7 +36,7 @@ function fr_dues(PDO $db, string $ses): array {
             'oldDue' => ofc_old_due($ses, (string)$sid, $L) / 100, 'oldPaid' => $oldPaid, 'transfer' => ((int)($L['transferFee'] ?? 0)) / 100, 'heads' => $heads,
             'received' => array_sum(array_column($ok, 'received')), 'discount' => array_sum(array_column($ok, 'discount')), 'late' => array_sum(array_column($ok, 'late')), 'count' => count($ok),
             'first' => $ok ? $ok[0]['date'] : '', 'lastDate' => $last['date'] ?? '', 'lastAmt' => $last['received'] ?? 0, 'lastMonths' => $last['months'] ?? '', 'followRemark' => $last['followRemark'] ?? '',
-            'receipts' => array_map(fn($r) => ['no' => $r['no'], 'date' => $r['date'], 'received' => $r['received'], 'lines' => $r['lines']], $ok)];
+            'receipts' => array_map(fn($r) => ['no' => $r['no'], 'date' => $r['date'], 'received' => $r['received'], 'lines' => $r['lines'], 'mode' => (string)($r['mode'] ?? '')], $ok)];
     }
     $set = sch_rec_get('settings', 'main') ?? [];
     return ['ses' => $ses, 'live' => (bool)$live, 'asOn' => $asOn, 'rows' => $out, 'school' => (string)($set['school'] ?? '')];

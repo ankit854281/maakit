@@ -7,6 +7,8 @@
 //
 //   GET ?a=list                 every active child: name, class, father, mobile, due till this month (for search)
 //   GET ?a=bill&sid=            one child's bill (+ siblings), session = the school's current session (+ pay: online pay link for the QR)
+//   GET ?a=paid&date=YYYY-MM-DD every family (siblings together) with a fee receipt on that date — Fee Payment Acknowledgement
+//                               and the Chairman's collection summary (payack.php, owner 2 Dec 2026). Not for teachers.
 //
 //  Numbers come from fr_dues() (feereports_lib.php) — the Fee Receipt ledger once the session is started there,
 //  otherwise the copied old ERP fee card, exactly like Fee Reports. Paid per head = the receipt lines of that head
@@ -66,7 +68,7 @@ function db_bill(array $r): array {
     return ['sid' => $r['sid'], 'name' => $r['name'], 'adm' => $r['adm'], 'cls' => $r['cls'], 'section' => $r['section'], 'father' => $r['father'], 'mother' => $r['mother'],
             'mobile' => trim(implode(', ', array_filter([$r['fatherMobile'] ?: $r['phone'], $r['motherMobile']]))), 'address' => $r['address'], 'admAs' => $r['admAs'],
             'transport' => $r['faclty'] === 'Transport' ? (string)$r['route'] : 'No', 'heads' => $heads, 'total' => $t,
-            'receipts' => array_map(fn($x) => ['no' => $x['no'], 'date' => $x['date'], 'amt' => round($x['received']), 'lines' => array_map(fn($l) => ['head' => str_replace(['Tution', 'Sefety'], ['Tuition', 'Safety'], $l['head']), 'months' => $l['months'], 'amt' => round($l['amt'])], $x['lines'])], $r['receipts'])];
+            'receipts' => array_map(fn($x) => ['no' => $x['no'], 'date' => $x['date'], 'amt' => round($x['received']), 'mode' => (string)($x['mode'] ?? ''), 'lines' => array_map(fn($l) => ['head' => str_replace(['Tution', 'Sefety'], ['Tuition', 'Safety'], $l['head']), 'months' => $l['months'], 'amt' => round($l['amt'])], $x['lines'])], $r['receipts'])];
 }
 
 /** The child + brothers / sisters: same 10-digit father, mother or own mobile number. */
@@ -127,6 +129,17 @@ case 'bulk': {
     if (count($bills) > 400) sch_fail('Too many bills at once (' . count($bills) . '). Choose one class.');
     sch_log($u, 'Demand bill', 'Printed ' . count($bills) . ' demand bill(s) — ' . ($cls === '' ? 'all classes' : 'class ' . $cls . ($sec !== '' ? '-' . $sec : '')) . ($single ? ', single' : ', sibling-wise'));
     sch_json(db_head($set, $ses, $D) + ['bills' => $bills, 'pays' => array_map(fn($k) => db_pay($k, $ses), $bills)]);
+}
+case 'paid': {
+    // Owner, 2 Dec 2026: "jo payment kiye unko de pau aur Chairman Sir ko bhi — itna paid hua, ab yahan se yahan tak pending".
+    // Families whose child has a receipt on the date; each family once (all brothers/sisters, same rule as the Sibling Demand Bill).
+    $date = (string)($_GET['date'] ?? date('Y-m-d'));
+    $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $date); if (!$dt || $dt->format('Y-m-d') !== $date) sch_fail('Choose a valid date.');
+    $payers = array_values(array_filter($rows, fn($r) => (bool)array_filter($r['receipts'], fn($x) => (string)$x['date'] === $date)));
+    usort($payers, fn($x, $y) => db_cls_ord($x['cls']) <=> db_cls_ord($y['cls']) ?: strcasecmp($x['name'], $y['name']));
+    $done = []; $fams = [];
+    foreach ($payers as $r) { if (isset($done[$r['sid']])) continue; $fam = db_family($r, $rows); foreach ($fam as $f) $done[$f['sid']] = true; $fams[] = array_map('db_bill', $fam); }
+    sch_json(db_head($set, $ses, $D) + ['day' => $date, 'families' => $fams]);
 }
 default: sch_fail('Unknown action.');
 }
