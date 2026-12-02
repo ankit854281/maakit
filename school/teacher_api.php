@@ -356,14 +356,25 @@ case 'fees': {
     $cls = (string)($_GET['cls'] ?? '');
     if ($cls === '' || !($canClass($cls) || $feeCaller)) sch_fail('Only the class teacher (or the school\'s fee caller) sees the fees of this class.', 403);
     $session = ff_session(); $snap = ff_snapshot($db, $session); $kids = []; $ids = [];
+    // Owner, 2 Dec 2026: parents pay part of the OLD session's due, the receipt goes into the old session and the caller saw
+    // nothing ("iss date ko fee mila tha, update hai ya nahi?"). So the last session's receipts are sent too (read only).
+    $prevSes = ofc_prev($session); $prev = [];
+    $pq = $db->prepare("SELECT d FROM sch_records WHERE k='ofcRcpt' AND r LIKE ? AND deleted=0"); $pq->execute([$prevSes . '|%']);
+    foreach ($pq as $row) { $r = json_decode((string)$row['d'], true);
+        if (is_array($r) && ($r['status'] ?? '') !== 'Cancelled' && !empty($r['sid'])) $prev[(string)$r['sid']][] = ['no' => (string)$r['no'], 'date' => (string)$r['date'], 'amount' => (int)($r['received'] ?? 0)]; }
+    foreach ($prev as &$pl) usort($pl, fn($a, $b) => strcmp($b['date'], $a['date'])); unset($pl);
     foreach ($snap as $sid => $x) if (($x['cls'] ?? '') === $cls) {
         $last = end($x['receipts']) ?: null;
+        $pr6 = array_slice($prev[(string)$sid] ?? [], 0, 6);
+        $lastPay = $last ? ['date' => (string)$last['date'], 'amount' => (int)round($last['received'] * 100), 'ses' => $session] : null;
+        if ($pr6 && (!$lastPay || $pr6[0]['date'] > $lastPay['date'])) $lastPay = ['date' => $pr6[0]['date'], 'amount' => $pr6[0]['amount'], 'ses' => $prevSes];
         $kids[] = ['sid' => $sid, 'name' => $x['name'], 'father' => $x['father'], 'phone' => $x['phone'], 'tag' => $x['tag'], 'due' => (int)$x['due'],
                    'overallDue' => $x['overallDue'] === null ? null : (int)$x['overallDue'], 'oldDue' => (int)$x['oldDue'], 'asOn' => $x['asOn'],
                    'last' => $last ? ['no' => (string)$last['no'], 'date' => (string)$last['date'], 'amount' => (int)round($last['received'] * 100)] : null,
                    // owner 23 Nov 2026: "parents puchh lete kitna paid kiye kitna jama hai" — paid this session + receipts (newest first)
                    'paid' => (int)round(array_sum(array_map(fn($r) => (float)$r['received'], $x['receipts'])) * 100),
-                   'rcpts' => array_map(fn($r) => ['no' => (string)$r['no'], 'date' => (string)$r['date'], 'amount' => (int)round($r['received'] * 100)], array_slice(array_reverse($x['receipts']), 0, 8))];
+                   'rcpts' => array_map(fn($r) => ['no' => (string)$r['no'], 'date' => (string)$r['date'], 'amount' => (int)round($r['received'] * 100)], array_slice(array_reverse($x['receipts']), 0, 8)),
+                   'prevSes' => $prevSes, 'prevRcpts' => $pr6, 'lastPay' => $lastPay];
         $ids[$sid] = true;
     }
     $promises = []; foreach (ff_rows('acctPromise') as $pr) if (($pr['session'] ?? '') === $session && isset($ids[$pr['sid'] ?? ''])) $promises[$pr['sid']] = ['date' => $pr['promise'], 'amount' => (int)$pr['amount']];

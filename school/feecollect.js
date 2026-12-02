@@ -316,7 +316,8 @@ function receiptHtml(d) {
     <table class="or-k"><tr><td><b>Balance<br>Amount</b></td><td><b>${t(d.balance)}</b></td><td><b>Payable Fee</b></td><td><b>${t(d.payable)}</b></td></tr>
       <tr><td><b>Late Fee</b></td><td><b>${t(d.lateFee)}</b></td><td><b>Adjustment</b></td><td><b>${t(d.adjustment)}</b></td></tr>
       <tr><td><b>Payment Mode</b></td><td><b>${t(d.mode)}</b></td><td><b>Currently Received</b></td><td><b>${t(d.received)}</b></td></tr>
-      <tr><td><b>Bank Name</b></td><td><b>${t(d.bank)}</b></td><td><b>Cheque No/Date</b></td><td><b>${t(d.cheque)}</b></td></tr></table>
+      <tr><td><b>Bank Name</b></td><td><b>${t(d.bank)}</b></td><td><b>Cheque No/Date</b></td><td><b>${t(d.cheque)}</b></td></tr>${d.paidTill || d.paidTotal ? `
+      <tr><td><b>Fee Paid Up To</b></td><td><b>${t(d.paidTill || '-')}</b></td><td><b>Total Paid (Session)</b></td><td><b>${t(d.paidTotal || '-')}</b></td></tr>` : ''}</table>
     <div class="or-rem"><b>Remark : </b>${t(d.remark)}</div>
     <div class="or-foot"><span><span class="or-copy">Parent Copy</span> Printed on ${new Date().toLocaleString('en-GB')}</span><span class="or-sign">${t(d.user)}<br>Auth. Sign</span></div>${d.cancelled ? '<div class="or-cx">CANCELLED</div>' : ''}</div>`;
 }
@@ -326,7 +327,9 @@ function printReceipt(r) {
   const y = r.session.replace(/^(20\d\d)-(\d\d)$/, '$1-20$2');
   printHtml(receiptHtml({ title: 'Fee Receipt(' + y + ')', receiptNo: r.no, date: r.date.split('-').reverse().join('-') + ' ' + (r.time || ''), name: r.name, cls: r.cls + (r.section ? ' ' + r.section : ''), adm: r.adm, mother: r.mother, father: r.father, scheme: r.scheme,
     lines: r.lines.map(l => [l[0], l[1], l[2], R(l[3])]), balance: R(r.balanceAfter), payable: R(r.total), lateFee: R(r.late), adjustment: R(r.discount), mode: r.mode, received: R(r.received),
-    bank: r.bank, cheque: r.cheque ? r.cheque + (r.chequeDate ? ' / ' + r.chequeDate : '') : '-', remark: r.remark, user: r.by, cancelled: r.status === 'Cancelled' }));
+    bank: r.bank, cheque: r.cheque ? r.cheque + (r.chequeDate ? ' / ' + r.chequeDate : '') : '-', remark: r.remark, user: r.by, cancelled: r.status === 'Cancelled',
+    // owner, 2 Dec 2026: "pay karne ke baad yaha tak paid hua hai" — receipts saved before this day carry no paidTill/paidAfter, so the row is left out
+    paidTill: r.paidTill || '', paidTotal: r.paidAfter != null ? R(r.paidAfter) : '' }));
 }
 async function printOld(no) {
   try {

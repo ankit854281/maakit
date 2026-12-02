@@ -141,10 +141,10 @@
   // ---------- after saving ----------
   const rcText = r => `*${ST.school}*\nFee Receipt No. ${r.no}\nDate: ${dmy(r.date)}\n\nStudent: ${r.name} (${r.cls}${r.section ? ' ' + r.section : ''})\n` +
     (r.lines || []).map(l => `${l[1]} (${l[2]}): ${rs(l[3])}`).join('\n') + (r.late ? `\nLate fee: ${rs(r.late)}` : '') +
-    `\n*Received: ${rs(r.received)}* (${r.mode})\nBalance due: ${rs(r.balanceAfter)}\n\nReceived by: ${r.by}\nThank you.`;
+    `\n*Received: ${rs(r.received)}* (${r.mode})` + (r.paidTill ? `\nFee paid up to: *${r.paidTill}*` : '') + (r.paidAfter != null ? `\nTotal paid this session: ${rs(r.paidAfter)}` : '') + `\nBalance due: ${rs(r.balanceAfter)}\n\nReceived by: ${r.by}\nThank you.`;
   function doneView() {
     const r = DONE, s = ST.students.find(x => x.id === r.sid) || {};
-    frame(`<div class="card ok"><div class="tick">✅</div><h3>Receipt ${esc(r.no)} saved</h3><p class="big">${rs(r.received)}</p><p class="mut">${esc(r.name)} · ${esc(r.cls)} · ${esc(r.mode)}<br>Balance due now: <b class="${r.balanceAfter > 0 ? 'red' : 'grn'}">${rs(r.balanceAfter)}</b></p>
+    frame(`<div class="card ok"><div class="tick">✅</div><h3>Receipt ${esc(r.no)} saved</h3><p class="big">${rs(r.received)}</p><p class="mut">${esc(r.name)} · ${esc(r.cls)} · ${esc(r.mode)}${r.paidTill ? `<br>Fee paid up to: <b class="grn">${esc(r.paidTill)}</b>` : ''}<br>Balance due now: <b class="${r.balanceAfter > 0 ? 'red' : 'grn'}">${rs(r.balanceAfter)}</b></p>
       <div class="alloc" style="text-align:left">${(r.lines || []).map(l => `${esc(l[1])} (${esc(l[2])}) — ${rs(l[3])}`).join('<br>')}</div>
       <button class="btn y full" onclick="fqWa()">📲 Send receipt on WhatsApp${s.phone ? ' (' + esc(s.phone) + ')' : ''}</button>
       <div class="row" style="margin-top:8px"><button class="btn" onclick="fqPrint()">🖨 Print</button><button class="btn go" onclick="fqNext()">Next child ›</button></div></div>`);

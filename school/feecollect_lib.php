@@ -86,6 +86,18 @@ function ofc_totals(array $L): array {
     foreach ($L['heads'] as $h) { if (!empty($h['na'])) continue; $net += $h['amt']; $paid += $h['paid']; }
     return ['net' => $net, 'received' => $paid, 'balance' => $net - $paid];
 }
+/** Owner, 2 Dec 2026 ("pay karne ke baad apka yaha tak paid hua hai"): the last month (from April) up to which every active
+ *  head on the card is fully paid, e.g. "October 2026". '' when April itself is not fully paid. Months with no heads are skipped. */
+function ofc_paid_till(string $ses, array $L): string {
+    $y = (int)substr($ses, 0, 4); $till = '';
+    foreach ([4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3] as $m) {
+        $hs = array_filter((array)$L['heads'], fn($h) => (int)$h['m'] === $m && empty($h['na']) && (int)$h['amt'] > 0);
+        if (!$hs) continue;
+        foreach ($hs as $h) if ((int)$h['paid'] < (int)$h['amt']) return $till;
+        $till = OFC_MONTHS[$m] . ' ' . ($m >= 4 ? $y : $y + 1);
+    }
+    return $till;
+}
 /** Old due for a session still to be put on the card: the session before (its unpaid balance plus its own old due not
  *  put on its card) if that ledger exists here, else the old ERP's "Old Fee"; less what is already added as "Old Due". */
 function ofc_old_due(string $ses, string $sid, array $L, int $depth = 0): int {
@@ -212,7 +224,7 @@ function ofc_write_receipt(array $u, string $uid, string $ses, string $sid, arra
     $r = ['session' => $ses, 'no' => $no, 'n' => $seq['n'], 'sid' => $sid, 'date' => $pay['date'], 'time' => (new DateTimeImmutable('now', $tz))->format('h:i:s A'),
         'name' => $L['name'], 'cls' => $L['cls'], 'section' => $L['section'], 'adm' => $L['adm'], 'father' => $L['father'], 'mother' => $L['mother'], 'scheme' => $L['scheme'],
         'alloc' => $alloc, 'lines' => ofc_print_lines($alloc, $L['heads']), 'total' => $p['total'], 'late' => $p['late'], 'discount' => $p['discount'], 'received' => $p['received'],
-        'balanceBefore' => $before['balance'], 'balanceAfter' => $after['balance'], 'mode' => $pay['mode'], 'bank' => $pay['bank'] ?? '', 'cheque' => $pay['cheque'] ?? '', 'chequeDate' => $pay['chequeDate'] ?? '',
+        'balanceBefore' => $before['balance'], 'balanceAfter' => $after['balance'], 'paidAfter' => $after['received'], 'paidTill' => ofc_paid_till($ses, $L), 'mode' => $pay['mode'], 'bank' => $pay['bank'] ?? '', 'cheque' => $pay['cheque'] ?? '', 'chequeDate' => $pay['chequeDate'] ?? '',
         'depositBank' => $pay['depositBank'] ?? '', 'depositDate' => $pay['depositDate'] ?? '', 'remark' => $pay['remark'] ?? '', 'followupDate' => $pay['followupDate'] ?? '', 'followupRemark' => $pay['followupRemark'] ?? '',
         'status' => 'Cleared', 'by' => $u['label'] ?? $uid, 'uid' => $uid, 'at' => sch_now_ms()] + (isset($pay['online']) ? ['online' => $pay['online']] : []);
     sch_rec_put('ofcLed', $ses . '|' . $sid, $L, $uid);
