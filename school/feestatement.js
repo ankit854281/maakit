@@ -21,23 +21,36 @@
     const L = STU.filter(s => [s.name, s.cls, s.father, s.adm, s.phone].join(' ').toLowerCase().includes(v)).slice(0, 25);
     $('list').innerHTML = L.map(s => `<button data-sid="${esc(s.id)}"><b>${esc(s.name)}</b> <small>Class ${esc(s.cls)}${s.section ? '-' + esc(s.section) : ''} · ${esc(s.father || '')} · Adm ${esc(s.adm || '—')}</small></button>`).join('') || '<div class="msg">Nobody found.</div>';
   }
-  // One session of one child: fee, concession, paid, balance (balance = fee − paid, concession already inside paid).
+  // One session of one child: fee, concession, paid, balance (balance = fee − concession − paid). 3 Dec 2026 (owner: "samajhne me
+  // confusion ho raha hai, payment date bhi add kariye"): formal English like the Payment Acknowledgement, a "Paid on (Receipt)"
+  // column (receipts whose lines name that month) and a status per month.
+  const M3 = Object.fromEntries(Object.entries(MN).map(([n, m]) => [m.slice(0, 3).toLowerCase(), +n]));
+  function paidOn(R) {
+    const o = {};
+    R.forEach(r => (r.lines || []).forEach(l => String((Array.isArray(l) ? l[2] : l.months) || '').split(/[^A-Za-z]+/).forEach(w => {
+      const m = M3[w.slice(0, 3).toLowerCase()]; if (!w || !m) return; (o[m] = o[m] || []); if (!o[m].some(x => x.no === r.no)) o[m].push({ no: r.no, date: r.date }); })));
+    Object.values(o).forEach(L => L.sort((x, y) => String(x.date).localeCompare(String(y.date))));
+    return o;
+  }
+  const yOf = (ses, m) => +String(ses).slice(0, 4) + (m <= 3 ? 1 : 0);
   function sesBlock(S, cur, today) {
-    if (S.none) return `<h3>Session ${esc(S.ses)}</h3><p class="note">Is session ka fee card nahi mila (abhi tak admission nahi, ya record nahi).</p>`;
-    const isCur = S.ses === cur, tm = +today.slice(5, 7), nowO = ord(tm), heads = S.heads.filter(h => !h.na);
+    if (S.none) return `<h3>Session ${esc(S.ses)}</h3><p class="note">No fee card for this session (not admitted yet, or no record).</p>`;
+    const isCur = S.ses === cur, tm = +today.slice(5, 7), nowO = ord(tm), heads = S.heads.filter(h => !h.na), R = S.receipts || [], PO = paidOn(R);
     const byM = {}; heads.forEach(h => { (byM[h.m] = byM[h.m] || []).push(h); });
     const months = Object.keys(byM).map(Number).sort((a, b) => ord(a) - ord(b));
     let tF = 0, tD = 0, tP = 0, tB = 0;
     const rows = months.map(m => { const H = byM[m], f = H.reduce((a, h) => a + h.amt, 0), d = H.reduce((a, h) => a + h.disc, 0), p = H.reduce((a, h) => a + h.paid - h.disc, 0), b = f - d - p, up = isCur && ord(m) > nowO;
       tF += f; tD += d; tP += p; tB += b;
-      return `<tr class="${up ? 'up' : ''}"><td><b>${MN[m]}</b>${up ? ' <small>(abhi aana baaki)</small>' : ''}</td><td>${H.map(h => esc(h.name) + ' ' + rs(h.amt)).join(', ')}</td><td class="n">${rs(f)}</td><td class="n">${d ? rs(d) : '—'}</td><td class="n grn">${p ? rs(p) : '—'}</td><td class="n ${b > 0 ? 'red' : ''}">${b > 0 ? rs(b) : '✓ poora'}</td></tr>`; }).join('');
-    const R = S.receipts || [];
-    return `<h3>Session ${esc(S.ses)} · Class ${esc(S.cls)}${S.section ? '-' + esc(S.section) : ''}${S.scheme ? ' · ' + esc(S.scheme) : ''}</h3>
-      ${S.src === 'card' ? `<p class="note">Purane ERP ke fee card se (${S.from ? esc(S.from.replace('Old ERP fee card copied on ', 'copied ')) : 'copy kiya hua'}).</p>` : ''}
-      ${S.oldDue ? `<p class="note"><b>Pichhle session ka baaki (purana baaki):</b> <span class="red">${rs(S.oldDue)}</span></p>` : ''}
-      <table><tr><th>Mahina</th><th>Fee heads</th><th class="n">Fee</th><th class="n">Chhoot</th><th class="n">Jama</th><th class="n">Baaki</th></tr>${rows}
-        <tr class="tot"><td colspan="2">Session ${esc(S.ses)} ka total${isCur ? ' (April se March)' : ''}</td><td class="n">${rs(tF)}</td><td class="n">${tD ? rs(tD) : '—'}</td><td class="n">${rs(tP)}</td><td class="n ${tB > 0 ? 'red' : ''}">${rs(tB)}</td></tr></table>
-      ${R.length ? `<table><tr><th>Receipt no.</th><th>Tarikh</th><th>Kis cheez ki fee</th><th>Kaise diya</th><th class="n">Rakam</th></tr>${R.map(r => `<tr><td>${esc(r.no)}</td><td>${esc(dmy(r.date))}</td><td>${esc((r.lines || []).map(l => l[1] + (l[2] ? ' (' + l[2] + ')' : '')).join(', '))}</td><td>${esc(r.mode)}</td><td class="n">${rs(r.total)}</td></tr>`).join('')}</table>` : (S.src === 'card' ? '' : '<p class="note">Is session ki koi receipt naye ERP mein nahi hai.</p>')}`;
+      const st = b <= 0 ? '<span class="st ok">Paid</span>' : up ? '<span class="st up">Not yet due</span>' : (p + d > 0 ? '<span class="st pt">Partly paid</span>' : '<span class="st du">Due</span>');
+      const pon = (PO[m] || []).map(x => `${esc(dmy(x.date))} <small>(${esc(x.no)})</small>`).join('<br>') || '—';
+      return `<tr class="${b > 0 && !up ? 'due' : up ? 'up' : ''}"><td><b>${MN[m]} ${yOf(S.ses, m)}</b><br><small>${H.map(h => esc(h.name) + ' ' + rs(h.amt)).join(', ')}</small></td><td class="n">${rs(f)}</td><td class="n">${d ? rs(d) : '—'}</td><td class="n grn">${p ? rs(p) : '—'}</td><td class="n ${b > 0 && !up ? 'red' : ''}">${b > 0 ? rs(b) : '—'}</td><td class="pd">${pon}</td><td>${st}</td></tr>`; }).join('');
+    return `<h3>Session ${esc(S.ses)} · Class ${esc(S.cls)}${S.section ? '-' + esc(S.section) : ''}${S.scheme ? ' · ' + esc(S.scheme) : ''}${isCur ? ' · current session' : ''}</h3>
+      ${S.src === 'card' ? `<p class="note">From the old ERP fee card${S.from ? ' (' + esc(S.from.replace('Old ERP fee card copied on ', 'copied on ')) + ')' : ''}.</p>` : ''}
+      ${S.oldDue ? `<p class="note"><b>Dues brought forward from the previous session:</b> <span class="red">${rs(S.oldDue)}</span></p>` : ''}
+      <table class="mt"><tr><th>Month</th><th class="n">Fee</th><th class="n">Concession</th><th class="n">Paid</th><th class="n">Balance</th><th>Paid on (Receipt)</th><th>Status</th></tr>${rows}
+        <tr class="tot"><td>Session ${esc(S.ses)} total</td><td class="n">${rs(tF)}</td><td class="n">${tD ? rs(tD) : '—'}</td><td class="n">${rs(tP)}</td><td class="n ${tB > 0 ? 'red' : ''}">${rs(tB)}</td><td></td><td></td></tr></table>
+      ${R.length ? `<p class="sub">Payments received in session ${esc(S.ses)}</p><table><tr><th>Date</th><th>Receipt No.</th><th>Towards (head and months)</th><th>Mode</th><th class="n">Amount</th></tr>${R.map(r => `<tr><td>${esc(dmy(r.date))}</td><td>${esc(r.no)}</td><td>${esc((r.lines || []).map(l => l[1] + (l[2] ? ' (' + l[2] + ')' : '')).join(', '))}</td><td>${esc(r.mode)}</td><td class="n">${rs(r.total)}</td></tr>`).join('')}
+        <tr class="tot"><td colspan="4">Total received</td><td class="n">${rs(R.reduce((a, r) => a + (+r.total || 0), 0))}</td></tr></table>` : (S.src === 'card' ? '' : '<p class="note">No receipt of this session in the new ERP.</p>')}`;
   }
   // Numbers for one child. "Aaj tak ka baaki" = purana baaki + current session's months up to this month.
   function summ(D) {
@@ -49,20 +62,23 @@
     if (C) C.heads.filter(h => !h.na).forEach(h => { const due = h.amt - h.paid; sessFull += due; if (ord(h.m) <= nowO) sessTillToday += due; });
     return { paid, oldNow, dueToday: oldNow + sessTillToday, dueMarch: oldNow + sessFull };
   }
-  function bigBoxes(z, cur) {
-    return `<div class="big"><div><span>Ab tak kul jama</span><b class="grn">${rs(z.paid)}</b></div><div><span>Purana baaki (pichhle session se)</span><b class="${z.oldNow ? 'red' : ''}">${rs(z.oldNow)}</b></div><div><span>Aaj tak ka kul baaki</span><b class="red">${rs(z.dueToday)}</b></div><div><span>March ${esc('20' + cur.slice(5))} tak ka kul baaki</span><b class="red">${rs(z.dueMarch)}</b></div></div>
-      <p class="note">Aaj tak ka baaki = purana baaki + is session mein ab tak ke mahino ka baaki. March tak ka baaki = purana baaki + is session ka poora baaki. Dono mein kuch bhi do baar nahi jodha gaya.</p>`;
+  const mthNow = today => MN[+today.slice(5, 7)] + ' ' + today.slice(0, 4);
+  function bigBoxes(z, cur, today) {
+    return `<div class="big"><div><span>Total paid (all sessions)</span><b class="grn">${rs(z.paid)}</b></div><div><span>Previous session dues</span><b class="${z.oldNow ? 'red' : ''}">${rs(z.oldNow)}</b></div><div><span>Outstanding till ${esc(mthNow(today))}</span><b class="${z.dueToday > 0 ? 'red' : 'grn'}">${z.dueToday > 0 ? rs(z.dueToday) : 'Nil'}</b></div><div><span>Balance till March ${esc('20' + cur.slice(5))}</span><b class="${z.dueMarch > 0 ? 'red' : 'grn'}">${rs(z.dueMarch)}</b></div></div>
+      <p class="note"><b>Outstanding till ${esc(mthNow(today))}</b> = previous session dues + unpaid months of this session up to ${esc(MN[+today.slice(5, 7)])}. <b>Balance till March</b> also adds the months not yet due. Nothing is counted twice.</p>`;
   }
   function childPage(D, sibNames, idx, total, cur, today) {
     const s = D.student, z = summ(D), SS = D.sessions;
     const others = sibNames.filter(n => n !== s.name);
-    return `<div class="pg ${idx ? 'pb' : ''}"><div class="hd"><h1>${esc((D.school || '').toUpperCase())}</h1><p>Jagannathpur, Bhadohi (U.P.)</p><h2>Fee Statement · ${esc(SS[0].ses)} se ${esc(cur)} tak</h2>${total > 1 ? `<p class="note">Bachcha ${idx + 1} / ${total} (ek hi mobile par)</p>` : ''}</div>
-      <div class="who"><div>Bachche ka naam: <b>${esc(s.name)}</b></div><div>Class: <b>${esc(s.cls)}${s.section ? '-' + esc(s.section) : ''}</b> · Adm. No. <b>${esc(s.adm || '—')}</b></div><div>Pita ka naam: <b>${esc(s.father || '—')}</b></div><div>Mobile: <b>${esc(s.phone || '—')}</b> · Tak ka hisaab: <b>${esc(dmy(today))}</b></div>${others.length ? `<div>Bhai/Behen (same mobile): <b>${others.map(esc).join(', ')}</b></div>` : ''}</div>
-      ${bigBoxes(z, cur)}
-      <table><tr><th>Session</th><th class="n">Fee</th><th class="n">Chhoot</th><th class="n">Jama</th><th class="n">Baaki</th></tr>${SS.map(x => { const q = sums(x, cur, today); return q ? `<tr><td>${esc(x.ses)}${x.ses === cur ? ' (chalu)' : ''}</td><td class="n">${rs(q.f)}</td><td class="n">${q.d ? rs(q.d) : '—'}</td><td class="n grn">${rs(q.p)}</td><td class="n ${q.b > 0 ? 'red' : ''}">${rs(q.b)}</td></tr>` : `<tr><td>${esc(x.ses)}</td><td colspan="4" class="note">fee card nahi</td></tr>`; }).join('')}</table>
-      <p class="note">Session ka "Baaki" us session ka apna baaki hai. Wo agle session mein "Purana baaki" ban jaata hai, isliye upar ke kul baaki mein use ek hi baar joda gaya hai.</p>
+    return `<div class="pg ${idx ? 'pb' : ''}"><div class="hd"><h1>${esc((D.school || '').toUpperCase())}</h1><p>Jagannathpur, Near Sikhdi Khandak, Bhadohi - 221403 (U.P.)</p><h2>FEE STATEMENT · Session ${esc(SS[0].ses)} to ${esc(cur)}</h2>${total > 1 ? `<p class="note">Student ${idx + 1} of ${total} (same mobile number)</p>` : ''}</div>
+      <div class="who"><div>Student: <b>${esc(s.name)}</b></div><div>Class: <b>${esc(s.cls)}${s.section ? '-' + esc(s.section) : ''}</b> · Adm. No. <b>${esc(s.adm || '—')}</b></div><div>Father: <b>${esc(s.father || '—')}</b></div><div>Mobile: <b>${esc(s.phone || '—')}</b> · Statement as on: <b>${esc(dmy(today))}</b></div>${others.length ? `<div>Siblings (same mobile): <b>${others.map(esc).join(', ')}</b></div>` : ''}</div>
+      ${bigBoxes(z, cur, today)}
+      <p class="sub">Session-wise summary</p>
+      <table><tr><th>Session</th><th class="n">Fee</th><th class="n">Concession</th><th class="n">Paid</th><th class="n">Balance</th></tr>${SS.map(x => { const q = sums(x, cur, today); return q ? `<tr><td>${esc(x.ses)}${x.ses === cur ? ' (current)' : ''}</td><td class="n">${rs(q.f)}</td><td class="n">${q.d ? rs(q.d) : '—'}</td><td class="n grn">${rs(q.p)}</td><td class="n ${q.b > 0 ? 'red' : ''}">${rs(q.b)}</td></tr>` : `<tr><td>${esc(x.ses)}</td><td colspan="4" class="note">no fee card</td></tr>`; }).join('')}</table>
+      <p class="note">A session's balance is carried into the next session as "previous session dues", so in the boxes above it is counted only once.</p>
       ${SS.map(x => sesBlock(x, cur, today)).join('')}
-      <div class="sign"><span>Accountant</span><span>Principal</span><span>Chairman</span></div></div>`;
+      <div class="sign"><span>Accountant</span><span>Principal</span><span>Chairman</span></div>
+      <p class="note" style="text-align:center">This is a computer-generated statement as per the school records on ${esc(dmy(today))}.</p></div>`;
   }
   function sums(S, cur, today) {
     if (S.none) return null; const isCur = S.ses === cur, nowO = ord(+today.slice(5, 7)), H = S.heads.filter(h => !h.na);
@@ -70,13 +86,14 @@
     return { f, d, p, b: f - d - p };
   }
   function familyPage(list, cur) {
-    const rowsH = list.map(x => { const z = x.z; return `<tr><td><b>${esc(x.D.student.name)}</b><br><small>Class ${esc(x.D.student.cls)}${x.D.student.section ? '-' + esc(x.D.student.section) : ''} · Adm ${esc(x.D.student.adm || '—')}</small></td><td class="n grn">${rs(z.paid)}</td><td class="n ${z.oldNow ? 'red' : ''}">${rs(z.oldNow)}</td><td class="n red"><b>${rs(z.dueToday)}</b></td><td class="n red">${rs(z.dueMarch)}</td></tr>`; }).join('');
+    const today = list[0].D.today;
+    const rowsH = list.map(x => { const z = x.z; return `<tr><td><b>${esc(x.D.student.name)}</b><br><small>Class ${esc(x.D.student.cls)}${x.D.student.section ? '-' + esc(x.D.student.section) : ''} · Adm. No. ${esc(x.D.student.adm || '—')}</small></td><td class="n grn">${rs(z.paid)}</td><td class="n ${z.oldNow ? 'red' : ''}">${rs(z.oldNow)}</td><td class="n red"><b>${rs(z.dueToday)}</b></td><td class="n red">${rs(z.dueMarch)}</td></tr>`; }).join('');
     const T = list.reduce((a, x) => ({ paid: a.paid + x.z.paid, oldNow: a.oldNow + x.z.oldNow, dueToday: a.dueToday + x.z.dueToday, dueMarch: a.dueMarch + x.z.dueMarch }), { paid: 0, oldNow: 0, dueToday: 0, dueMarch: 0 });
-    return `<div class="pg"><div class="hd"><h1>${esc((list[0].D.school || '').toUpperCase())}</h1><p>Jagannathpur, Bhadohi (U.P.)</p><h2>Family Fee Summary · ek hi mobile: ${esc(list[0].D.student.phone || '—')}</h2></div>
-      <p class="note">Is mobile number par ${list.length} bachche hain. Har bachche ka hisaab neeche alag statement mein hai.</p>
-      <table><tr><th>Bachcha</th><th class="n">Ab tak jama</th><th class="n">Purana baaki</th><th class="n">Aaj tak ka baaki</th><th class="n">March tak ka baaki</th></tr>${rowsH}
+    return `<div class="pg"><div class="hd"><h1>${esc((list[0].D.school || '').toUpperCase())}</h1><p>Jagannathpur, Near Sikhdi Khandak, Bhadohi - 221403 (U.P.)</p><h2>FAMILY FEE SUMMARY · Mobile ${esc(list[0].D.student.phone || '—')}</h2></div>
+      <p class="note">${list.length} students are registered on this mobile number. A detailed statement of each student follows on the next pages.</p>
+      <table><tr><th>Student</th><th class="n">Total paid</th><th class="n">Previous session dues</th><th class="n">Outstanding till ${esc(mthNow(today))}</th><th class="n">Balance till March</th></tr>${rowsH}
         <tr class="tot"><td>Family total</td><td class="n grn">${rs(T.paid)}</td><td class="n">${rs(T.oldNow)}</td><td class="n red">${rs(T.dueToday)}</td><td class="n red">${rs(T.dueMarch)}</td></tr></table>
-      <p class="note">Purana baaki = pichhle session ka baaki jo ab is session mein aa gaya. Aaj tak ka baaki = purana baaki + is session ke ab tak ke mahine. Family total in sab bachchon ka jod hai.</p>
+      <p class="note">${T.dueToday > 0 ? `The family's outstanding amount payable till ${esc(mthNow(today))} is <b>${rs(T.dueToday)}</b>. You are requested to clear it at the earliest. Kindly ignore this if already paid.` : `Thank you. All dues payable till ${esc(mthNow(today))} are cleared.`}</p>
       <div class="sign"><span>Accountant</span><span>Principal</span><span>Chairman</span></div></div>`;
   }
   async function open(sid) {
