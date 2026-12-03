@@ -73,6 +73,7 @@
     return `<div class="pg ${idx ? 'pb' : ''}"><div class="hd"><h1>${esc((D.school || '').toUpperCase())}</h1><p>Jagannathpur, Near Sikhdi Khandak, Bhadohi - 221403 (U.P.)</p><h2>FEE STATEMENT · Session ${esc(SS[0].ses)} to ${esc(cur)}</h2>${total > 1 ? `<p class="note">Student ${idx + 1} of ${total} (same mobile number)</p>` : ''}</div>
       <div class="who"><div>Student: <b>${esc(s.name)}</b></div><div>Class: <b>${esc(s.cls)}${s.section ? '-' + esc(s.section) : ''}</b> · Adm. No. <b>${esc(s.adm || '—')}</b></div><div>Father: <b>${esc(s.father || '—')}</b></div><div>Mobile: <b>${esc(s.phone || '—')}</b> · Statement as on: <b>${esc(dmy(today))}</b></div>${others.length ? `<div>Siblings (same mobile): <b>${others.map(esc).join(', ')}</b></div>` : ''}</div>
       ${bigBoxes(z, cur, today)}
+      ${(() => { const L = allRc(D); return L.length ? `<p class="note"><b>Last payment:</b> ${esc(dmy(L[0].date))} · ${rs(L[0].amt)} · Receipt ${esc(L[0].no)}${L[0].mode ? ' (' + esc(L[0].mode) + ')' : ''} · Session ${esc(L[0].ses)}. Month-wise payment dates are in the "Paid on (Receipt)" column below.</p>` : ''; })()}
       <p class="sub">Session-wise summary</p>
       <table><tr><th>Session</th><th class="n">Fee</th><th class="n">Concession</th><th class="n">Paid</th><th class="n">Balance</th></tr>${SS.map(x => { const q = sums(x, cur, today); return q ? `<tr><td>${esc(x.ses)}${x.ses === cur ? ' (current)' : ''}</td><td class="n">${rs(q.f)}</td><td class="n">${q.d ? rs(q.d) : '—'}</td><td class="n grn">${rs(q.p)}</td><td class="n ${q.b > 0 ? 'red' : ''}">${rs(q.b)}</td></tr>` : `<tr><td>${esc(x.ses)}</td><td colspan="4" class="note">no fee card</td></tr>`; }).join('')}</table>
       <p class="note">A session's balance is carried into the next session as "previous session dues", so in the boxes above it is counted only once.</p>
@@ -85,14 +86,22 @@
     const f = H.reduce((a, h) => a + h.amt, 0), d = H.reduce((a, h) => a + h.disc, 0), p = H.reduce((a, h) => a + h.paid - h.disc, 0);
     return { f, d, p, b: f - d - p };
   }
+  // 3 Dec 2026 (owner: "isme payment date add karo" on the family page): every receipt of the child, all sessions, newest first
+  const allRc = D => D.sessions.filter(x => !x.none).flatMap(x => (x.receipts || []).map(r => ({ ses: x.ses, no: r.no, date: r.date, mode: r.mode, amt: +r.total || 0,
+    what: (r.lines || []).map(l => l[1] + (l[2] ? ' (' + l[2] + ')' : '')).join(', ') }))).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.no).localeCompare(String(a.no)));
+  const lastPay = D => { const r = allRc(D)[0]; return r ? `${esc(dmy(r.date))}<br><small>${rs(r.amt)} · Rcpt ${esc(r.no)}</small>` : '<small>No receipt</small>'; };
   function familyPage(list, cur) {
     const today = list[0].D.today;
-    const rowsH = list.map(x => { const z = x.z; return `<tr><td><b>${esc(x.D.student.name)}</b><br><small>Class ${esc(x.D.student.cls)}${x.D.student.section ? '-' + esc(x.D.student.section) : ''} · Adm. No. ${esc(x.D.student.adm || '—')}</small></td><td class="n grn">${rs(z.paid)}</td><td class="n ${z.oldNow ? 'red' : ''}">${rs(z.oldNow)}</td><td class="n red"><b>${rs(z.dueToday)}</b></td><td class="n red">${rs(z.dueMarch)}</td></tr>`; }).join('');
+    const rowsH = list.map(x => { const z = x.z; return `<tr><td><b>${esc(x.D.student.name)}</b><br><small>Class ${esc(x.D.student.cls)}${x.D.student.section ? '-' + esc(x.D.student.section) : ''} · Adm. No. ${esc(x.D.student.adm || '—')}</small></td><td class="n grn">${rs(z.paid)}</td><td class="n">${lastPay(x.D)}</td><td class="n ${z.oldNow ? 'red' : ''}">${rs(z.oldNow)}</td><td class="n red"><b>${rs(z.dueToday)}</b></td><td class="n red">${rs(z.dueMarch)}</td></tr>`; }).join('');
+    const PH = list.flatMap(x => allRc(x.D).map(r => Object.assign({ name: x.D.student.name }, r))).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.no).localeCompare(String(a.no)));
     const T = list.reduce((a, x) => ({ paid: a.paid + x.z.paid, oldNow: a.oldNow + x.z.oldNow, dueToday: a.dueToday + x.z.dueToday, dueMarch: a.dueMarch + x.z.dueMarch }), { paid: 0, oldNow: 0, dueToday: 0, dueMarch: 0 });
     return `<div class="pg"><div class="hd"><h1>${esc((list[0].D.school || '').toUpperCase())}</h1><p>Jagannathpur, Near Sikhdi Khandak, Bhadohi - 221403 (U.P.)</p><h2>FAMILY FEE SUMMARY · Mobile ${esc(list[0].D.student.phone || '—')}</h2></div>
       <p class="note">${list.length} students are registered on this mobile number. A detailed statement of each student follows on the next pages.</p>
-      <table><tr><th>Student</th><th class="n">Total paid</th><th class="n">Previous session dues</th><th class="n">Outstanding till ${esc(mthNow(today))}</th><th class="n">Balance till March</th></tr>${rowsH}
-        <tr class="tot"><td>Family total</td><td class="n grn">${rs(T.paid)}</td><td class="n">${rs(T.oldNow)}</td><td class="n red">${rs(T.dueToday)}</td><td class="n red">${rs(T.dueMarch)}</td></tr></table>
+      <table><tr><th>Student</th><th class="n">Total paid</th><th class="n">Last payment</th><th class="n">Previous session dues</th><th class="n">Outstanding till ${esc(mthNow(today))}</th><th class="n">Balance till March</th></tr>${rowsH}
+        <tr class="tot"><td>Family total</td><td class="n grn">${rs(T.paid)}</td><td></td><td class="n">${rs(T.oldNow)}</td><td class="n red">${rs(T.dueToday)}</td><td class="n red">${rs(T.dueMarch)}</td></tr></table>
+      ${PH.length ? `<p class="sub">Payment history of the family (all sessions, latest first)</p><table><tr><th>Date</th><th>Student</th><th>Session</th><th>Receipt No.</th><th>Towards (head and months)</th><th>Mode</th><th class="n">Amount</th></tr>
+        ${PH.map(r => `<tr><td>${esc(dmy(r.date))}</td><td>${esc(r.name)}</td><td>${esc(r.ses)}</td><td>${esc(r.no)}</td><td><small>${esc(r.what)}</small></td><td>${esc(r.mode)}</td><td class="n">${rs(r.amt)}</td></tr>`).join('')}
+        <tr class="tot"><td colspan="6">Total received (receipts listed)</td><td class="n">${rs(PH.reduce((a, r) => a + r.amt, 0))}</td></tr></table>` : ''}
       <p class="note">${T.dueToday > 0 ? `The family's outstanding amount payable till ${esc(mthNow(today))} is <b>${rs(T.dueToday)}</b>. You are requested to clear it at the earliest. Kindly ignore this if already paid.` : `Thank you. All dues payable till ${esc(mthNow(today))} are cleared.`}</p>
       <div class="sign"><span>Accountant</span><span>Principal</span><span>Chairman</span></div></div>`;
   }
