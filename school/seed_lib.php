@@ -218,6 +218,53 @@ function sch_seed_mamta_syl(): void {
     sch_log(['uid' => 'system', 'role' => 'system', 'label' => 'System'], 'Syllabus', "Mamta Ma'am's Hindi/Sanskrit syllabus from her register (owner 23 Nov 2026): " . implode('; ', $done));
 }
 
+// ============================================================
+// Astha Ma'am's Class 7th Maths and G.K. syllabus 2026-27 from her register (owner, 4 Dec 2026: "ye syllabus astha maam ka
+// add kardo and exam allocate kar do" — 2 photos: Maths UT-1 … Annual, G.K. 1–57 by UT-1 … Annual). Same rule as Mamta
+// Ma'am's: chapters go into `syl` with `book`, `bookChapter` (register number) and `ex` (exam ids); UT-1 → ut1+hy,
+// UT-2 → ut2+hy, H.Y → hy, UT-3 → ut3+ann, UT-4 → ut4+ann, Annual → ann. Subject = Astha's 7th timetable subject that
+// matches (Maths / Mathematics; G.K. / GK / General Knowledge), else any 7th one, else the plain name. A chapter already
+// there (same name + book) keeps its done date and only gains the exam tags; nothing is removed. Runs once (salSeed flag).
+// Two register lines are cut at the page edge — "35. Being a responsible…" and "39. An unforgettable…" — kept as written
+// for the teacher to complete in the app; "31. Wonderful Nature" repeats UT-2's 13 and is stored as "(Part 2)".
+const SCH_ASTHA_SYL_JSON = <<<'JSON'
+{"7th|Maths": [["Mathematics (Astha Ma'am's register)", [["ut1", ["Integers", "Fractions", "Decimals"]], ["ut2", ["Rational Numbers", "Exponents and Powers", "Algebraic Expressions"]], ["hy", ["Linear Equations in One Variable", "Ratio and Proportion", "Unitary Method", "Percentage", "Profit and Loss", "Simple Interest"]], ["ut3", ["Lines and Angles", "Properties of Parallel Lines", "Properties of Triangles"]], ["ut4", ["Congruence", "Constructions", "Reflection and Rotational Symmetry"]], ["ann", ["Three-Dimensional Shapes", "Mensuration", "Collection and Organisation of Data (Mean, Median and Mode)", "Bar Graphs", "Probability"]]]]], "7th|GK": [["G.K. (Astha Ma'am's register)", [["ut1", ["Beauty of Flowers", "Our Universe", "Famous Hindi Writers", "Traditional Games", "Structure of the Earth", "Names of Parliaments", "Food Fiesta", "Plants Quiz", "Medicines and Health"]], ["ut2", ["Famous Sculptures", "Never Give Up", "About the Earth", "Wonderful Nature", "Facts about Animals", "Quiz on Diseases", "Newspapers", "Car Race", "The Earth and Atmosphere"]], ["hy", ["Sobriquets", "Folk Dances", "Sight of Animals", "Discoveries and Inventions", "Literature Quiz", "Martial Arts", "Ecosystem", "World Quiz", "Quiz Time", "Versatile Coconut Plant"]], ["ut3", ["Computer Test", "Water Sports", "Wonderful Nature (Part 2)", "National Anthems", "New States and Union Territories", "The Saguaro Cactus", "Being a Responsible", "Riya – A Clever Girl", "Mother Teresa", "Me and My Work"]], ["ut4", ["An Unforgettable", "Logical Venn Diagrams", "Mind Games", "Test on Positions", "Operations on Numbers", "Coding-Decoding", "Puzzles", "Riddle Test", "Series Completion", "Cubes and Dice"]], ["ann", ["Patterns", "Dot Situations Test", "Analogy and Classification", "Geometrical Figures", "Embedded Figures", "Mirror and Water Images", "Blood Relations", "Arithmetic Operations", "Paper Folding and Cutting"]]]]]}
+JSON;
+function sch_seed_astha_syl(): void {
+    $flag = 'astha-7th-syllabus-2026-27';
+    if (sch_rec_get('salSeed', $flag)) return;
+    $alloc = (array)sch_rec_get('alloc', 'main');
+    if (!$alloc) return;
+    $tid = null;
+    foreach (sal_rows('teacher') as $k => $t) if (sal_name_same((string)($t['name'] ?? ''), 'Astha')) { $tid = (string)$k; break; }
+    $map = ['ut1' => ['ut1', 'hy'], 'ut2' => ['ut2', 'hy'], 'hy' => ['hy'], 'ut3' => ['ut3', 'ann'], 'ut4' => ['ut4', 'ann'], 'ann' => ['ann']];
+    $kinds = ['Maths' => ['maths', 'math', 'mathematics'], 'GK' => ['gk', 'generalknowledge', 'gkgeneralknowledge']];
+    $norm = fn($s) => preg_replace('/[^a-z]/', '', strtolower((string)$s));
+    $done = [];
+    foreach (json_decode(SCH_ASTHA_SYL_JSON, true) as $key => $books) {
+        [$cls, $sub] = explode('|', $key);
+        $mine = []; $any = [];
+        foreach ($alloc as $a) if (($a['c'] ?? '') === $cls) { $s = (string)($a['s'] ?? ''); if (in_array($norm($s), $kinds[$sub], true)) { $any[] = $s; if ($tid !== null && ($a['t'] ?? '') === $tid) $mine[] = $s; } }
+        $pick = $mine[0] ?? $any[0] ?? ($sub === 'GK' ? 'G.K.' : 'Maths');
+        $r = "$cls|$pick";
+        $y = sch_rec_get('syl', $r); if (!is_array($y)) $y = ['chapters' => [], 'targetCount' => '', 'targetDate' => ''];
+        $y['chapters'] = array_values((array)($y['chapters'] ?? []));
+        $add = 0; $upd = 0; $no = 0;
+        foreach ($books as [$book, $parts]) foreach ($parts as [$sec, $names]) foreach ($names as $n) {
+            $no++; $ex = $map[$sec]; $hit = false;
+            foreach ($y['chapters'] as &$ch) if (mb_strtolower(trim((string)($ch['n'] ?? ''))) === mb_strtolower($n) && (string)($ch['book'] ?? '') === $book) {
+                $ch['ex'] = array_values(array_unique(array_merge((array)($ch['ex'] ?? []), $ex))); $hit = true; $upd++; break;
+            }
+            unset($ch);
+            if (!$hit) { $y['chapters'][] = ['n' => $n, 'done' => null, 'topics' => [], 'book' => $book, 'bookChapter' => $no, 'ex' => $ex]; $add++; }
+        }
+        sch_rec_put('syl', $r, $y, 'system');
+        $done[] = "$cls $pick: $add added" . ($upd ? ", $upd updated" : '');
+    }
+    sch_rec_put('salSeed', $flag, ['at' => sch_now_ms(), 'tid' => $tid, 'done' => $done], 'system');
+    sch_log(['uid' => 'system', 'role' => 'system', 'label' => 'System'], 'Syllabus', "Astha Ma'am's 7th Maths and G.K. syllabus from her register (owner 4 Dec 2026): " . implode('; ', $done));
+}
+
 // Middle-school textbook records for session 2026-27. Chapter headings are index data; topics are teaching summaries.
 const SCH_MIDDLE_SYLLABUS_JSON = <<<'JSON'
 {
@@ -391,5 +438,5 @@ function sch_seed_middle_syllabus(): void {
 
 // Every one-time change, in order (called from api.php load / since and salary_api.php sheet).
 function sch_seeds(): void {
-    foreach (['sch_seed_ritu_ukg', 'sch_seed_ankit_8th', 'sch_seed_lkg_hy', 'sch_seed_mamta_syl', 'sch_seed_middle_syllabus'] as $f) { try { $f(); } catch (Throwable $e) { error_log("$f: " . $e->getMessage()); } }
+    foreach (['sch_seed_ritu_ukg', 'sch_seed_ankit_8th', 'sch_seed_lkg_hy', 'sch_seed_mamta_syl', 'sch_seed_middle_syllabus', 'sch_seed_astha_syl'] as $f) { try { $f(); } catch (Throwable $e) { error_log("$f: " . $e->getMessage()); } }
 }
