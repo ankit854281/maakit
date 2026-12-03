@@ -26,6 +26,12 @@ $put('ofcLed', '2026-27|a10', ['session' => '2026-27', 'sid' => 'a10', 'cls' => 
     ['i' => 4, 'm' => 3, 'name' => 'Exam Fee', 'amt' => 50000, 'paid' => 0, 'na' => true]]]);
 $put('ofcRcpt', '2026-27|1-10', ['session' => '2026-27', 'no' => '1-10', 'n' => 10, 'sid' => 'a10', 'date' => '2026-04-10', 'received' => 120000, 'total' => 120000, 'mode' => 'Cash', 'lines' => [['1', 'Tuition Fee', 'April', 120000]], 'status' => 'Active']);
 $put('ofcRcpt', '2026-27|1-11', ['session' => '2026-27', 'no' => '1-11', 'n' => 11, 'sid' => 'a10', 'date' => '2026-05-10', 'received' => 5000, 'total' => 5000, 'mode' => 'Cash', 'lines' => [], 'status' => 'Cancelled']);
+// old ERP archive receipts (2025-26 fee was taken in the old ERP): a range of months, a cancelled one, and one of another child
+$put('regRow', 'oldreceipt|fs1', ['session' => '2025-2026', 'receiptNo' => '1-77', 'date' => '15-06-2025', 'student' => 'a10', 'months' => 'Apr-May', 'total' => 150000, 'received' => 150000, 'mode' => 'Cash Cleared', 'status' => 'Cleared']);
+$put('regRow', 'oldrcptdet|fs1', ['session' => '2025-2026', 'receiptNo' => '1-77', 'lines' => [['1', 'Tuition Fee', 'Apr-May', '1,500']]]);
+$put('regRow', 'oldreceipt|fs2', ['session' => '2025-2026', 'receiptNo' => '1-78', 'date' => '16-06-2025', 'student' => 'a10', 'months' => 'June', 'received' => 9900, 'mode' => 'Cash', 'status' => 'Cancelled']);
+$put('regRow', 'oldreceipt|fs3', ['session' => '2025-2026', 'receiptNo' => '1-79', 'date' => '16-06-2025', 'student' => 'zz', 'months' => 'June', 'received' => 9900, 'mode' => 'Cash', 'status' => 'Cleared']);
+$put('regRow', 'oldreceipt|fs4', ['session' => '2026-2027', 'receiptNo' => '1-10', 'date' => '10-04-2026', 'student' => 'a10', 'months' => 'April', 'received' => 120000, 'mode' => 'Cash', 'status' => 'Cleared']);
 $pin = fn($uid, $role, $tid, $p) => $pdo->prepare('INSERT INTO sch_users (uid, role, tid, pin_hash, must_change) VALUES (?,?,?,?,0)')->execute([$uid, $role, $tid, password_hash($p, PASSWORD_DEFAULT)]);
 $pin('chairman', 'chairman', null, '6666'); $pin('t:K', 'teacher', 'K', '7777');
 $CH = fsl('/school/api.php?a=login', ['role' => 'chairman', 'pin' => '6666']); fsc($CH, 'chairman login');
@@ -36,7 +42,10 @@ $S = array_column($j['sessions'], null, 'ses');
 fsc(count($j['sessions']) === 3 && !empty($S['2024-25']['none']), 'three sessions, 2024-25 has no card');
 fsc($S['2025-26']['oldDue'] === 0 && count($S['2025-26']['heads']) === 2 && $S['2025-26']['heads'][1]['disc'] === 30000, '2025-26 heads with concession');
 fsc($S['2026-27']['oldDue'] === 50000, '2026-27 old due = 2025-26 balance 500: ' . $S['2026-27']['oldDue']);
-fsc(count($S['2026-27']['receipts']) === 1 && $S['2026-27']['receipts'][0]['no'] === '1-10', 'cancelled receipt left out');
+fsc(count($S['2026-27']['receipts']) === 1 && $S['2026-27']['receipts'][0]['no'] === '1-10', 'cancelled receipt left out; old-ERP copy of 1-10 not doubled');
+$o = $S['2025-26']['receipts'];
+fsc(count($o) === 1 && $o[0]['no'] === '1-77' && $o[0]['date'] === '2025-06-15' && $o[0]['total'] === 150000 && $o[0]['mode'] === 'Cash' && !empty($o[0]['old'])
+    && $o[0]['lines'][0][1] === 'Tuition Fee' && $o[0]['lines'][0][2] === 'Apr-May' && $o[0]['lines'][0][3] === 150000, 'old ERP receipt in the statement: ' . json_encode($o));
 fsc($S['2026-27']['heads'][3]['na'] === true, 'not-active head is marked');
 [$c] = fsh('/school/feecollect_api.php?a=statement&sid=nobody', $CH); fsc($c === 400, 'unknown child');
 [$c, $j] = fsh('/school/feecollect_api.php?a=statement&sid=a10&from=2025-26', $CH); fsc(count($j['sessions']) === 2, 'from= starts later');

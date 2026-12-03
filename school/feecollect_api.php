@@ -82,6 +82,18 @@ case 'statement': {
     $stu = reg_students()[$sid] ?? null; if (!$stu) sch_fail('Student not found.');
     $cur = ofc_ses(reg_session()) ?: '2026-27'; $from = ofc_ses((string)($_GET['from'] ?? '2024-25')) ?: '2024-25';
     $out = [];
+    // Owner, 3 Dec 2026 ("all session payment date add nahi ho rahi"): 2024-25 / 2025-26 fees were taken in the OLD ERP, whose
+    // receipts live in the Old ERP Receipts archive (oldreceipt + oldrcptdet lines), not in ofcRcpt. Bring this child's in too.
+    $sesOf = fn($v) => preg_replace('/^(20\d\d)-20(\d\d)$/', '$1-$2', trim((string)$v));
+    $dateOf = function (string $d): string { if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) return $d;
+        return preg_match('#^(\d{1,2})[-/](\d{1,2})[-/](\d{4})#', $d, $m) ? sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]) : ''; };
+    $paise = function ($v): int { $x = str_replace([',', '₹', ' '], '', (string)$v); return is_numeric($x) ? (int)round(((float)$x) * 100) : 0; };
+    $oldR = []; $want = [];
+    foreach (reg_rows('oldreceipt') as $r) { if ((string)($r['student'] ?? '') !== $sid || stripos((string)($r['status'] ?? ''), 'cancel') !== false) continue;
+        $sx = $sesOf($r['session'] ?? ''); $oldR[$sx][] = $r; $want[$sx . '|' . (string)$r['receiptNo']] = true; }
+    $oldLines = [];
+    if ($want) foreach (reg_rows('oldrcptdet') as $r) { $k = $sesOf($r['session'] ?? '') . '|' . (string)($r['receiptNo'] ?? ''); if (!isset($want[$k])) continue;
+        foreach ((array)($r['lines'] ?? []) as $i => $l) { $l = array_values((array)$l); if (count($l) >= 4) $oldLines[$k][] = [(string)($i + 1), trim((string)$l[1]), trim((string)$l[2]), $paise($l[3])]; } }
     for ($y = (int)substr($from, 0, 4); $y <= (int)substr($cur, 0, 4); $y++) {
         $sx = $y . '-' . substr((string)($y + 1), 2);
         $L = sch_rec_get('ofcLed', $sx . '|' . $sid); $src = 'live';
@@ -91,7 +103,15 @@ case 'statement': {
         $out[] = ['ses' => $sx, 'src' => $src, 'from' => (string)($L['from'] ?? ''), 'cls' => (string)($L['cls'] ?? ''), 'section' => (string)($L['section'] ?? ''), 'scheme' => (string)($L['scheme'] ?? ''),
             'oldFee' => (int)($L['oldFee'] ?? 0), 'oldDue' => $src === 'live' ? ofc_old_due($sx, $sid, $L) : (int)($L['oldFee'] ?? 0),
             'heads' => array_values(array_map(fn($h) => ['m' => (int)$h['m'], 'name' => (string)$h['name'], 'amt' => (int)$h['amt'], 'paid' => (int)$h['paid'], 'disc' => (int)($h['disc'] ?? 0), 'na' => !empty($h['na'])], (array)$L['heads'])),
-            'receipts' => array_map(fn($r) => ['no' => (string)$r['no'], 'date' => (string)$r['date'], 'total' => (int)($r['received'] ?? $r['total'] ?? 0), 'mode' => (string)($r['mode'] ?? ''), 'lines' => $r['lines'] ?? []], $R)];
+            'receipts' => (function () use ($R, $sx, $oldR, $oldLines, $dateOf) {
+                $L2 = array_map(fn($r) => ['no' => (string)$r['no'], 'date' => (string)$r['date'], 'total' => (int)($r['received'] ?? $r['total'] ?? 0), 'mode' => (string)($r['mode'] ?? ''), 'lines' => $r['lines'] ?? []], $R);
+                $have = array_flip(array_column($L2, 'no'));
+                foreach ($oldR[$sx] ?? [] as $o) { $no = (string)$o['receiptNo']; if (isset($have[$no])) continue;
+                    $L2[] = ['no' => $no, 'date' => $dateOf((string)($o['date'] ?? '')), 'total' => (int)($o['received'] ?? 0), 'mode' => trim(preg_replace('/\s+Cleared$/', '', (string)($o['mode'] ?? ''))),
+                        'lines' => $oldLines[$sx . '|' . $no] ?? ((string)($o['months'] ?? '') !== '' ? [['1', 'Fee', (string)$o['months'], (int)($o['received'] ?? 0)]] : []), 'old' => true]; }
+                usort($L2, fn($a, $b) => strcmp($a['date'], $b['date']) ?: strnatcmp($a['no'], $b['no']));
+                return $L2;
+            })()];
     }
     $set = sch_rec_get('settings', 'main') ?? [];
     sch_json(['ok' => true, 'student' => ['id' => $sid, 'name' => (string)($stu['name'] ?? ''), 'cls' => (string)($stu['cls'] ?? ''), 'section' => (string)($stu['section'] ?? ''), 'father' => (string)($stu['father'] ?? ''), 'mother' => (string)($stu['mother'] ?? ''), 'adm' => (string)($stu['adm'] ?? ''), 'phone' => (string)($stu['phone'] ?? '')],

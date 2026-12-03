@@ -25,10 +25,18 @@
   // confusion ho raha hai, payment date bhi add kariye"): formal English like the Payment Acknowledgement, a "Paid on (Receipt)"
   // column (receipts whose lines name that month) and a status per month.
   const M3 = Object.fromEntries(Object.entries(MN).map(([n, m]) => [m.slice(0, 3).toLowerCase(), +n]));
+  // months named on a receipt line: "April", "Apr,May", and ranges like "Apr-Jun" / "April to June" (old ERP) → every month in between
+  const ORDM = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3], mOf = w => M3[String(w).slice(0, 3).toLowerCase()];
+  function monthsIn(t) {
+    const out = new Set(); t = String(t || '');
+    t.replace(/([A-Za-z]{3,})\s*(?:-|–|to)\s*([A-Za-z]{3,})/g, (all, a, b) => { const x = mOf(a), y = mOf(b); if (x && y) { let i = ORDM.indexOf(x); const j = ORDM.indexOf(y); for (let n = 0; n < 12; n++) { out.add(ORDM[i]); if (i === j) break; i = (i + 1) % 12; } } return ' '; })
+      .split(/[^A-Za-z]+/).forEach(w => { const m = w && mOf(w); if (m) out.add(m); });
+    return [...out];
+  }
   function paidOn(R) {
     const o = {};
-    R.forEach(r => (r.lines || []).forEach(l => String((Array.isArray(l) ? l[2] : l.months) || '').split(/[^A-Za-z]+/).forEach(w => {
-      const m = M3[w.slice(0, 3).toLowerCase()]; if (!w || !m) return; (o[m] = o[m] || []); if (!o[m].some(x => x.no === r.no)) o[m].push({ no: r.no, date: r.date }); })));
+    R.forEach(r => (r.lines || []).forEach(l => monthsIn(Array.isArray(l) ? l[2] : l.months).forEach(m => {
+      (o[m] = o[m] || []); if (!o[m].some(x => x.no === r.no)) o[m].push({ no: r.no, date: r.date }); })));
     Object.values(o).forEach(L => L.sort((x, y) => String(x.date).localeCompare(String(y.date))));
     return o;
   }
@@ -49,8 +57,8 @@
       ${S.oldDue ? `<p class="note"><b>Dues brought forward from the previous session:</b> <span class="red">${rs(S.oldDue)}</span></p>` : ''}
       <table class="mt"><tr><th>Month</th><th class="n">Fee</th><th class="n">Concession</th><th class="n">Paid</th><th class="n">Balance</th><th>Paid on (Receipt)</th><th>Status</th></tr>${rows}
         <tr class="tot"><td>Session ${esc(S.ses)} total</td><td class="n">${rs(tF)}</td><td class="n">${tD ? rs(tD) : '—'}</td><td class="n">${rs(tP)}</td><td class="n ${tB > 0 ? 'red' : ''}">${rs(tB)}</td><td></td><td></td></tr></table>
-      ${R.length ? `<p class="sub">Payments received in session ${esc(S.ses)}</p><table><tr><th>Date</th><th>Receipt No.</th><th>Towards (head and months)</th><th>Mode</th><th class="n">Amount</th></tr>${R.map(r => `<tr><td>${esc(dmy(r.date))}</td><td>${esc(r.no)}</td><td>${esc((r.lines || []).map(l => l[1] + (l[2] ? ' (' + l[2] + ')' : '')).join(', '))}</td><td>${esc(r.mode)}</td><td class="n">${rs(r.total)}</td></tr>`).join('')}
-        <tr class="tot"><td colspan="4">Total received</td><td class="n">${rs(R.reduce((a, r) => a + (+r.total || 0), 0))}</td></tr></table>` : (S.src === 'card' ? '' : '<p class="note">No receipt of this session in the new ERP.</p>')}`;
+      ${R.length ? `<p class="sub">Payments received in session ${esc(S.ses)}</p><table><tr><th>Date</th><th>Receipt No.</th><th>Towards (head and months)</th><th>Mode</th><th class="n">Amount</th></tr>${R.map(r => `<tr><td>${esc(dmy(r.date))}</td><td>${esc(r.no)}${r.old ? ' <small>(old ERP)</small>' : ''}</td><td>${esc((r.lines || []).map(l => l[1] + (l[2] ? ' (' + l[2] + ')' : '')).join(', '))}</td><td>${esc(r.mode)}</td><td class="n">${rs(r.total)}</td></tr>`).join('')}
+        <tr class="tot"><td colspan="4">Total received</td><td class="n">${rs(R.reduce((a, r) => a + (+r.total || 0), 0))}</td></tr></table>` : '<p class="note">No receipt found for this session (new ERP or old ERP archive).</p>'}`;
   }
   // Numbers for one child. "Aaj tak ka baaki" = purana baaki + current session's months up to this month.
   function summ(D) {

@@ -46,10 +46,16 @@
   const rcTxt = r => (r.date ? dmy(r.date) + ' · ' : '') + 'Receipt No. ' + esc(r.no) + (r.mode ? ', ' + esc(r.mode) : '') + (r.session && r.session !== H.ses ? ' — towards session ' + esc(r.session) + ' dues' : '');
   // owner, 2 Dec 2026 ("payment date to bhi dikhaye"): which receipt paid which month — from the receipt lines' months
   const M3 = MONS.map(m => m.slice(0, 3).toLowerCase());
+  // "April", "Apr,May" and old-ERP ranges "Apr-Jun" / "April to June" → every month in between (3 Dec 2026)
+  function monthsIn(t) {
+    const out = new Set(), ix = w => M3.indexOf(String(w).slice(0, 3).toLowerCase());
+    String(t || '').replace(/([A-Za-z]{3,})\s*(?:-|–|to)\s*([A-Za-z]{3,})/g, (all, a, b) => { let i = ix(a); const j = ix(b); if (i >= 0 && j >= 0) for (let n = 0; n < 12; n++) { out.add(MONS[i]); if (i === j) break; i = (i + 1) % 12; } return ' '; })
+      .split(/[^A-Za-z]+/).forEach(w => { const i = w ? ix(w) : -1; if (i >= 0) out.add(MONS[i]); });
+    return [...out];
+  }
   function paidOn(k) {
     const o = {};
-    k.receipts.forEach(r => (r.lines || []).forEach(l => String(l.months || '').split(/[^A-Za-z]+/).forEach(w => {
-      const i = M3.indexOf(w.slice(0, 3).toLowerCase()); if (i < 0 || !w) return; const m = MONS[i];
+    k.receipts.forEach(r => (r.lines || []).forEach(l => monthsIn(l.months).forEach(m => {
       (o[m] = o[m] || []); if (!o[m].some(x => x.no === r.no)) o[m].push({ no: r.no, date: r.date }); })));
     Object.values(o).forEach(L => L.sort((a, b) => String(a.date).localeCompare(String(b.date))));
     return o;
