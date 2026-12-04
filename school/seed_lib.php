@@ -265,6 +265,50 @@ function sch_seed_astha_syl(): void {
     sch_log(['uid' => 'system', 'role' => 'system', 'label' => 'System'], 'Syllabus', "Astha Ma'am's 7th Maths and G.K. syllabus from her register (owner 4 Dec 2026): " . implode('; ', $done));
 }
 
+// ============================================================
+// Class 6th and 8th Maths, R.S. Aggarwal (owner, 4 Dec 2026: "ye rs aggarwal se tha math, vaise 6th and 8th ka inke pattern
+// se kardo"). Astha Ma'am's 7th register follows the R.S. Aggarwal book (older, non-NCF edition) chapter by chapter:
+// UT-1 = ch 1–3, UT-2 = 4–6, Half Yearly = next 6, UT-3 = next 3, UT-4 = next 3, Annual = the rest. The same pattern on the
+// same edition: 6th (24 chapters) — HY 7–12, Annual 19–24; 8th (25 chapters) — HY 7–13, Annual 20–25. Chapter lists as
+// published for that edition (6th: Number System … Bar Graph; 8th: Rational Numbers … Graphs). Exam tags as for 7th
+// (UT-1 → ut1+hy … Annual → ann). Subject = the class's Maths timetable label (Astha's first); same keep-and-tag rule; once.
+const SCH_RSA_MATHS_JSON = <<<'JSON'
+{"6th|Maths": [["R.S. Aggarwal Mathematics", [["ut1", ["Number System", "Factors and Multiples", "Whole Numbers"]], ["ut2", ["Integers", "Fractions", "Simplification"]], ["hy", ["Decimals", "Algebraic Expressions", "Linear Equations in One Variable", "Ratio, Proportion and Unitary Method", "Line Segment, Ray and Line", "Parallel Lines"]], ["ut3", ["Angles and Their Measurement", "Constructions", "Polygons"]], ["ut4", ["Triangles", "Quadrilaterals", "Circles"]], ["ann", ["Three-Dimensional Shapes", "Two-Dimensional Reflection Symmetry", "Concept of Perimeter and Area", "Data Handling", "Pictograph", "Bar Graph"]]]]], "8th|Maths": [["R.S. Aggarwal Mathematics", [["ut1", ["Rational Numbers", "Exponents", "Squares and Square Roots"]], ["ut2", ["Cubes and Cube Roots", "Playing with Numbers", "Operations on Algebraic Expressions"]], ["hy", ["Factorisation", "Linear Equations", "Percentage", "Profit and Loss", "Compound Interest", "Direct and Inverse Proportions", "Time and Work"]], ["ut3", ["Polygons", "Quadrilaterals", "Parallelograms"]], ["ut4", ["Construction of Quadrilaterals", "Area of a Trapezium and a Polygon", "Three-Dimensional Figures"]], ["ann", ["Volume and Surface Area of Solids", "Data Handling", "Constructing and Interpreting Bar Graphs", "Pie Charts", "Probability", "Graphs"]]]]]}
+JSON;
+function sch_seed_rsa_maths(): void {
+    $flag = 'rsa-6th-8th-maths-2026-27';
+    if (sch_rec_get('salSeed', $flag)) return;
+    $alloc = (array)sch_rec_get('alloc', 'main');
+    if (!$alloc) return;
+    $tid = null;
+    foreach (sal_rows('teacher') as $k => $t) if (sal_name_same((string)($t['name'] ?? ''), 'Astha')) { $tid = (string)$k; break; }
+    $map = ['ut1' => ['ut1', 'hy'], 'ut2' => ['ut2', 'hy'], 'hy' => ['hy'], 'ut3' => ['ut3', 'ann'], 'ut4' => ['ut4', 'ann'], 'ann' => ['ann']];
+    $norm = fn($s) => preg_replace('/[^a-z]/', '', strtolower((string)$s));
+    $done = [];
+    foreach (json_decode(SCH_RSA_MATHS_JSON, true) as $key => $books) {
+        [$cls] = explode('|', $key);
+        $mine = []; $any = [];
+        foreach ($alloc as $a) if (($a['c'] ?? '') === $cls) { $s = (string)($a['s'] ?? ''); if (in_array($norm($s), ['maths', 'math', 'mathematics'], true)) { $any[] = $s; if ($tid !== null && ($a['t'] ?? '') === $tid) $mine[] = $s; } }
+        $pick = $mine[0] ?? $any[0] ?? 'Maths';
+        $r = "$cls|$pick";
+        $y = sch_rec_get('syl', $r); if (!is_array($y)) $y = ['chapters' => [], 'targetCount' => '', 'targetDate' => ''];
+        $y['chapters'] = array_values((array)($y['chapters'] ?? []));
+        $add = 0; $upd = 0; $no = 0;
+        foreach ($books as [$book, $parts]) foreach ($parts as [$sec, $names]) foreach ($names as $n) {
+            $no++; $ex = $map[$sec]; $hit = false;
+            foreach ($y['chapters'] as &$ch) if (mb_strtolower(trim((string)($ch['n'] ?? ''))) === mb_strtolower($n) && (string)($ch['book'] ?? '') === $book) {
+                $ch['ex'] = array_values(array_unique(array_merge((array)($ch['ex'] ?? []), $ex))); $hit = true; $upd++; break;
+            }
+            unset($ch);
+            if (!$hit) { $y['chapters'][] = ['n' => $n, 'done' => null, 'topics' => [], 'book' => $book, 'bookChapter' => $no, 'ex' => $ex]; $add++; }
+        }
+        sch_rec_put('syl', $r, $y, 'system');
+        $done[] = "$cls $pick: $add added" . ($upd ? ", $upd updated" : '');
+    }
+    sch_rec_put('salSeed', $flag, ['at' => sch_now_ms(), 'done' => $done], 'system');
+    sch_log(['uid' => 'system', 'role' => 'system', 'label' => 'System'], 'Syllabus', '6th/8th Maths R.S. Aggarwal, exam-wise like the 7th register (owner 4 Dec 2026): ' . implode('; ', $done));
+}
+
 // Middle-school textbook records for session 2026-27. Chapter headings are index data; topics are teaching summaries.
 const SCH_MIDDLE_SYLLABUS_JSON = <<<'JSON'
 {
@@ -438,5 +482,5 @@ function sch_seed_middle_syllabus(): void {
 
 // Every one-time change, in order (called from api.php load / since and salary_api.php sheet).
 function sch_seeds(): void {
-    foreach (['sch_seed_ritu_ukg', 'sch_seed_ankit_8th', 'sch_seed_lkg_hy', 'sch_seed_mamta_syl', 'sch_seed_middle_syllabus', 'sch_seed_astha_syl'] as $f) { try { $f(); } catch (Throwable $e) { error_log("$f: " . $e->getMessage()); } }
+    foreach (['sch_seed_ritu_ukg', 'sch_seed_ankit_8th', 'sch_seed_lkg_hy', 'sch_seed_mamta_syl', 'sch_seed_middle_syllabus', 'sch_seed_astha_syl', 'sch_seed_rsa_maths'] as $f) { try { $f(); } catch (Throwable $e) { error_log("$f: " . $e->getMessage()); } }
 }
