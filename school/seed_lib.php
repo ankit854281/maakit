@@ -272,8 +272,9 @@ function sch_seed_astha_syl(): void {
 // same edition: 6th (24 chapters) — HY 7–12, Annual 19–24; 8th (25 chapters) — HY 7–13, Annual 20–25. Chapter lists as
 // published for that edition (6th: Number System … Bar Graph; 8th: Rational Numbers … Graphs). Exam tags as for 7th
 // (UT-1 → ut1+hy … Annual → ann). Subject = the class's Maths timetable label (Astha's first); same keep-and-tag rule; once.
+// 6th was taken out the same morning — the school's 6th book is the NEW edition (13 chapters); see sch_seed_rsa6_new().
 const SCH_RSA_MATHS_JSON = <<<'JSON'
-{"6th|Maths": [["R.S. Aggarwal Mathematics", [["ut1", ["Number System", "Factors and Multiples", "Whole Numbers"]], ["ut2", ["Integers", "Fractions", "Simplification"]], ["hy", ["Decimals", "Algebraic Expressions", "Linear Equations in One Variable", "Ratio, Proportion and Unitary Method", "Line Segment, Ray and Line", "Parallel Lines"]], ["ut3", ["Angles and Their Measurement", "Constructions", "Polygons"]], ["ut4", ["Triangles", "Quadrilaterals", "Circles"]], ["ann", ["Three-Dimensional Shapes", "Two-Dimensional Reflection Symmetry", "Concept of Perimeter and Area", "Data Handling", "Pictograph", "Bar Graph"]]]]], "8th|Maths": [["R.S. Aggarwal Mathematics", [["ut1", ["Rational Numbers", "Exponents", "Squares and Square Roots"]], ["ut2", ["Cubes and Cube Roots", "Playing with Numbers", "Operations on Algebraic Expressions"]], ["hy", ["Factorisation", "Linear Equations", "Percentage", "Profit and Loss", "Compound Interest", "Direct and Inverse Proportions", "Time and Work"]], ["ut3", ["Polygons", "Quadrilaterals", "Parallelograms"]], ["ut4", ["Construction of Quadrilaterals", "Area of a Trapezium and a Polygon", "Three-Dimensional Figures"]], ["ann", ["Volume and Surface Area of Solids", "Data Handling", "Constructing and Interpreting Bar Graphs", "Pie Charts", "Probability", "Graphs"]]]]]}
+{"8th|Maths": [["R.S. Aggarwal Mathematics", [["ut1", ["Rational Numbers", "Exponents", "Squares and Square Roots"]], ["ut2", ["Cubes and Cube Roots", "Playing with Numbers", "Operations on Algebraic Expressions"]], ["hy", ["Factorisation", "Linear Equations", "Percentage", "Profit and Loss", "Compound Interest", "Direct and Inverse Proportions", "Time and Work"]], ["ut3", ["Polygons", "Quadrilaterals", "Parallelograms"]], ["ut4", ["Construction of Quadrilaterals", "Area of a Trapezium and a Polygon", "Three-Dimensional Figures"]], ["ann", ["Volume and Surface Area of Solids", "Data Handling", "Constructing and Interpreting Bar Graphs", "Pie Charts", "Probability", "Graphs"]]]]]}
 JSON;
 function sch_seed_rsa_maths(): void {
     $flag = 'rsa-6th-8th-maths-2026-27';
@@ -307,6 +308,45 @@ function sch_seed_rsa_maths(): void {
     }
     sch_rec_put('salSeed', $flag, ['at' => sch_now_ms(), 'done' => $done], 'system');
     sch_log(['uid' => 'system', 'role' => 'system', 'label' => 'System'], 'Syllabus', '6th/8th Maths R.S. Aggarwal, exam-wise like the 7th register (owner 4 Dec 2026): ' . implode('; ', $done));
+}
+
+// ============================================================
+// Class 6th Maths — the NEW R.S. Aggarwal edition, 13 chapters (owner, 4 Dec 2026: "nahi yaar class 6th me 12 ya 13 chapters
+// hai bas"). These 13 are already in `syl` from the 2026-27 textbook import (book "R.S. Aggarwal Mathematics"). Exam-wise in
+// the 7th register's proportions (3/3/6/3/3/5 of 23 → 2/2/3/2/2/2 of 13): UT-1 1–2, UT-2 3–4, Half Yearly 5–7, UT-3 8–9,
+// UT-4 10–11, Annual 12–13; tags UT-1 → ut1+hy … Annual → ann (set, not merged, on these 13). Missing ones are added.
+// Clean-up of the old-edition 6th chapters the earlier seed of that morning may have added (same book name, never started:
+// no done date, no topics); anything a teacher touched stays. Runs once.
+const SCH_RSA6_PLAN = '[["ut1", ["Number System", "Mathematical Patterns"]], ["ut2", ["Whole Numbers", "Prime Time"]], ["hy", ["Number Play", "Integers", "Fractions"]], ["ut3", ["Decimals", "Lines and Angles"]], ["ut4", ["Constructions", "Symmetry"]], ["ann", ["Perimeter and Area", "Data Handling"]]]';
+const SCH_RSA6_OLD = '["Factors and Multiples", "Simplification", "Algebraic Expressions", "Linear Equations in One Variable", "Ratio, Proportion and Unitary Method", "Line Segment, Ray and Line", "Parallel Lines", "Angles and Their Measurement", "Polygons", "Triangles", "Quadrilaterals", "Circles", "Three-Dimensional Shapes", "Two-Dimensional Reflection Symmetry", "Concept of Perimeter and Area", "Pictograph", "Bar Graph"]';
+function sch_seed_rsa6_new(): void {
+    $flag = 'rsa-6th-new-edition-2026-27';
+    if (sch_rec_get('salSeed', $flag)) return;
+    $alloc = (array)sch_rec_get('alloc', 'main');
+    if (!$alloc) return;
+    $tid = null;
+    foreach (sal_rows('teacher') as $k => $t) if (sal_name_same((string)($t['name'] ?? ''), 'Astha')) { $tid = (string)$k; break; }
+    $norm = fn($x) => preg_replace('/[^a-z]/', '', strtolower((string)$x));
+    $mine = []; $any = [];
+    foreach ($alloc as $a) if (($a['c'] ?? '') === '6th') { $x = (string)($a['s'] ?? ''); if (in_array($norm($x), ['maths', 'math', 'mathematics'], true)) { $any[] = $x; if ($tid !== null && ($a['t'] ?? '') === $tid) $mine[] = $x; } }
+    $r = '6th|' . ($mine[0] ?? $any[0] ?? 'Maths');
+    $book = 'R.S. Aggarwal Mathematics';
+    $map = ['ut1' => ['ut1', 'hy'], 'ut2' => ['ut2', 'hy'], 'hy' => ['hy'], 'ut3' => ['ut3', 'ann'], 'ut4' => ['ut4', 'ann'], 'ann' => ['ann']];
+    $y = sch_rec_get('syl', $r); if (!is_array($y)) $y = ['chapters' => [], 'targetCount' => '', 'targetDate' => ''];
+    $low = fn($x) => mb_strtolower(trim((string)$x));
+    $old = array_map($low, json_decode(SCH_RSA6_OLD, true));
+    $before = count((array)($y['chapters'] ?? []));
+    $y['chapters'] = array_values(array_filter((array)($y['chapters'] ?? []), fn($ch) => !((string)($ch['book'] ?? '') === $book && in_array($low($ch['n'] ?? ''), $old, true) && empty($ch['done']) && empty($ch['topics']))));
+    $removed = $before - count($y['chapters']); $tag = 0; $add = 0; $no = 0;
+    foreach (json_decode(SCH_RSA6_PLAN, true) as [$sec, $names]) foreach ($names as $n) {
+        $no++; $hit = false;
+        foreach ($y['chapters'] as &$ch) if ($low($ch['n'] ?? '') === $low($n) && (string)($ch['book'] ?? '') === $book) { $ch['ex'] = $map[$sec]; $hit = true; $tag++; break; }
+        unset($ch);
+        if (!$hit) { $y['chapters'][] = ['n' => $n, 'done' => null, 'topics' => [], 'book' => $book, 'bookChapter' => $no, 'ex' => $map[$sec]]; $add++; }
+    }
+    sch_rec_put('syl', $r, $y, 'system');
+    sch_rec_put('salSeed', $flag, ['at' => sch_now_ms(), 'record' => $r, 'tagged' => $tag, 'added' => $add, 'removed' => $removed], 'system');
+    sch_log(['uid' => 'system', 'role' => 'system', 'label' => 'System'], 'Syllabus', "6th Maths new R.S. Aggarwal edition, exam-wise (owner 4 Dec 2026): $r — $tag tagged, $add added, $removed old-edition chapters removed");
 }
 
 // Middle-school textbook records for session 2026-27. Chapter headings are index data; topics are teaching summaries.
@@ -482,5 +522,5 @@ function sch_seed_middle_syllabus(): void {
 
 // Every one-time change, in order (called from api.php load / since and salary_api.php sheet).
 function sch_seeds(): void {
-    foreach (['sch_seed_ritu_ukg', 'sch_seed_ankit_8th', 'sch_seed_lkg_hy', 'sch_seed_mamta_syl', 'sch_seed_middle_syllabus', 'sch_seed_astha_syl', 'sch_seed_rsa_maths'] as $f) { try { $f(); } catch (Throwable $e) { error_log("$f: " . $e->getMessage()); } }
+    foreach (['sch_seed_ritu_ukg', 'sch_seed_ankit_8th', 'sch_seed_lkg_hy', 'sch_seed_mamta_syl', 'sch_seed_middle_syllabus', 'sch_seed_astha_syl', 'sch_seed_rsa_maths', 'sch_seed_rsa6_new'] as $f) { try { $f(); } catch (Throwable $e) { error_log("$f: " . $e->getMessage()); } }
 }
