@@ -520,7 +520,53 @@ function sch_seed_middle_syllabus(): void {
     }
 }
 
+// ============================================================
+// Class 6th G.K. syllabus 2026-27 for Astha Ma'am's G.K. (owner, 4 Dec 2026: "ye class 6th gk hai isse bhi astha maam ke
+// syllabus gk me add kardo" — photo of the book's contents page). The book has 57 lessons: General Knowledge 1–34, Moral
+// Science 1–5 (numbered here 35–39) and Reasoning 1–18 (40–57). The photo gives no exam split, so it follows her 7th G.K.
+// register exactly (also 57): 1–9 UT-1, 10–18 UT-2, 19–28 Half Yearly, 29–38 UT-3, 39–48 UT-4, 49–57 Annual — which also
+// puts moral science in UT-3/UT-4 and reasoning in UT-4/Annual, as in 7th. Exam tags as for 7th (UT-1 → ut1+hy … Annual →
+// ann). "Noble Prize Winners" in the book is spelt "Nobel". Subject = Astha's own 6th G.K. timetable label, else any 6th
+// G.K. one, else "G.K."; a chapter already there (same name + book) keeps its done date and only gains tags; runs once.
+const SCH_ASTHA_GK6_JSON = <<<'JSON'
+{"6th|GK": [["G.K. Class 6th (book contents)", [["ut1", ["Useful Plants", "Space Exploration", "The Ramayana", "Know About Sports", "Inside the Earth", "Picture Quiz", "Shining India", "Useful Crops", "Science Facts"]], ["ut2", ["Renowned Indian Painters", "Legends of Sports", "Unique Places on Earth", "Major Religions", "Famous Temples", "Quiz on Birds", "Our Galaxy", "Indian Films", "The Pride of Nation"]], ["hy", ["Crisis on Earth", "Nobel Prize Winners", "Freedom Movement", "Strange Animals", "Space Talk", "Best Voice", "Olympic Champions", "The Good Earth", "Famous Places", "Hill Stations"]], ["ut3", ["Amazing Fish", "Cricket Quiz", "Save the Environment", "The United Nations", "Real Names", "Dinosaurs", "A Mischievous Boy", "The Moon Lake", "Karna – The Greatest Donor", "The Faithful Sheepdog"]], ["ut4", ["Good Habits", "Coding Decoding", "IQ Test", "Blood Relations", "Riddles", "Arithmetic Operations", "Brain Storming", "Paper Folding and Cutting", "Venn Diagram", "Logical Sequence"]], ["ann", ["Mirror Image", "Cubes and Dice", "Series Completion", "Pattern", "Embedded Figures", "Test on Position and Direction", "Grouping of Figures and Figure Formation", "Geometry and Symmetry", "Alphabets, Numbers and Words Based Test"]]]]]}
+JSON;
+function sch_seed_astha_gk6(): void {
+    $flag = 'astha-6th-gk-syllabus-2026-27';
+    if (sch_rec_get('salSeed', $flag)) return;
+    $alloc = (array)sch_rec_get('alloc', 'main');
+    if (!$alloc) return;
+    $tid = null;
+    foreach (sal_rows('teacher') as $k => $t) if (sal_name_same((string)($t['name'] ?? ''), 'Astha')) { $tid = (string)$k; break; }
+    $map = ['ut1' => ['ut1', 'hy'], 'ut2' => ['ut2', 'hy'], 'hy' => ['hy'], 'ut3' => ['ut3', 'ann'], 'ut4' => ['ut4', 'ann'], 'ann' => ['ann']];
+    $kinds = ['GK' => ['gk', 'generalknowledge', 'gkgeneralknowledge']];
+    $norm = fn($s) => preg_replace('/[^a-z]/', '', strtolower((string)$s));
+    $done = [];
+    foreach (json_decode(SCH_ASTHA_GK6_JSON, true) as $key => $books) {
+        [$cls, $sub] = explode('|', $key);
+        $mine = []; $any = [];
+        foreach ($alloc as $a) if (($a['c'] ?? '') === $cls) { $s = (string)($a['s'] ?? ''); if (in_array($norm($s), $kinds[$sub], true)) { $any[] = $s; if ($tid !== null && ($a['t'] ?? '') === $tid) $mine[] = $s; } }
+        $pick = $mine[0] ?? $any[0] ?? 'G.K.';
+        $r = "$cls|$pick";
+        $y = sch_rec_get('syl', $r); if (!is_array($y)) $y = ['chapters' => [], 'targetCount' => '', 'targetDate' => ''];
+        $y['chapters'] = array_values((array)($y['chapters'] ?? []));
+        $add = 0; $upd = 0; $no = 0;
+        foreach ($books as [$book, $parts]) foreach ($parts as [$sec, $names]) foreach ($names as $n) {
+            $no++; $ex = $map[$sec]; $hit = false;
+            foreach ($y['chapters'] as &$ch) if (mb_strtolower(trim((string)($ch['n'] ?? ''))) === mb_strtolower($n) && (string)($ch['book'] ?? '') === $book) {
+                $ch['ex'] = array_values(array_unique(array_merge((array)($ch['ex'] ?? []), $ex))); $hit = true; $upd++; break;
+            }
+            unset($ch);
+            if (!$hit) { $y['chapters'][] = ['n' => $n, 'done' => null, 'topics' => [], 'book' => $book, 'bookChapter' => $no, 'ex' => $ex]; $add++; }
+        }
+        sch_rec_put('syl', $r, $y, 'system');
+        $done[] = "$cls $pick: $add added" . ($upd ? ", $upd updated" : '');
+    }
+    sch_rec_put('salSeed', $flag, ['at' => sch_now_ms(), 'tid' => $tid, 'done' => $done], 'system');
+    sch_log(['uid' => 'system', 'role' => 'system', 'label' => 'System'], 'Syllabus', "Class 6th G.K. syllabus for Astha Ma'am from the book contents (owner 4 Dec 2026): " . implode('; ', $done));
+}
+
 // Every one-time change, in order (called from api.php load / since and salary_api.php sheet).
 function sch_seeds(): void {
-    foreach (['sch_seed_ritu_ukg', 'sch_seed_ankit_8th', 'sch_seed_lkg_hy', 'sch_seed_mamta_syl', 'sch_seed_middle_syllabus', 'sch_seed_astha_syl', 'sch_seed_rsa_maths', 'sch_seed_rsa6_new'] as $f) { try { $f(); } catch (Throwable $e) { error_log("$f: " . $e->getMessage()); } }
+    foreach (['sch_seed_ritu_ukg', 'sch_seed_ankit_8th', 'sch_seed_lkg_hy', 'sch_seed_mamta_syl', 'sch_seed_middle_syllabus', 'sch_seed_astha_syl', 'sch_seed_rsa_maths', 'sch_seed_rsa6_new', 'sch_seed_astha_gk6'] as $f) { try { $f(); } catch (Throwable $e) { error_log("$f: " . $e->getMessage()); } }
 }
