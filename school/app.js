@@ -268,7 +268,7 @@ async function loadAll() {
     S.grid = ttGenerate(2026);
     log('Setup', 'School data created: 16 teachers, 13 classes, periods per week and first weekly timetable');
   }
-  if (U.role === 'principal') { applyBoardPlan(); applyFeeSheet(); }
+  if (U.role === 'principal') { applyBoardPlan(); applyUT3Plan(); applyFeeSheet(); }
 }
 async function ensureDate(d) {
   if (!d || !loadedFrom || d >= loadedFrom || DAYS_LOADED[d]) return;
@@ -2666,6 +2666,42 @@ function applyBoardPlan() {
   set.sylDeadlines = { ...(set.sylDeadlines || {}), '9th': '2026-12-05', '10th': '2026-12-05' };
   set.plans[BOARD_PLAN_ID] = Date.now();
   log('Exam Plan', 'Board plan updated for Classes 9 & 10: full syllabus by 5 Dec; Pre-Board 1 7–12 Dec (results 15 Dec); Pre-Board 2 21–28 Dec; PTM 30 Dec; winter vacation 31 Dec–14 Jan; Class 10 study leave from 16 Jan; Class 9 revision 16 Jan–20 Feb; Annual exam (PG–9th) 23 Feb–11 Mar');
+}
+
+// UT-3 (PG–9th) + Pre-Board 1 (Class 10), 7–17 Dec 2026 — owner's handwritten date sheet, 5 Dec 2026.
+// One exam record per group of classes whose timetable subjects match, so marks entry
+// (cls|subject) works for every class. Paper subjects are taken from the live allocation.
+const UT3_PLAN_ID = 'ut3-pb1-2026-12';
+function applyUT3Plan() {
+  const set = S.settings; set.plans = set.plans || {};
+  if (set.plans[UT3_PLAN_ID]) return;
+  const PAT = { Eng: [/^english/i, 'English'], EVS: [/^evs/i, 'EVS'], Math: [/math|^numbers/i, 'Mathematics'], Hindi: [/^hindi/i, 'Hindi'],
+    Sci: [/^science|physics|chemistry|biology/i, 'Science'], SSt: [/social|^s\.? ?st/i, 'Social Science'], Skt: [/sanskrit/i, 'Sanskrit'] };
+  const NAME = { Eng: 'English', EVS: 'EVS', Math: 'Mathematics', Hindi: 'Hindi', Sci: 'Science', SSt: 'Social Science', Skt: 'Sanskrit' };
+  const subj = (cls, k) => { const m = S.alloc.filter(a => a.c === cls && PAT[k][0].test(a.s)).map(a => a.s); return m.length ? [...new Set(m)] : [PAT[k][1]]; };
+  const D = ['2026-12-07', '2026-12-09', '2026-12-11', '2026-12-14', '2026-12-16', '2026-12-17'];
+  const plan = { lower: ['Eng', 'EVS', 'Math', 'Hindi'], mid: ['Eng', 'Sci', 'Math', 'Hindi', 'SSt', 'Skt'], nine: ['Eng', 'Sci', 'Math', 'Hindi', 'SSt'] };
+  const rowOf = c => ['6th', '7th', '8th'].includes(c) ? plan.mid : c === '9th' ? plan.nine : plan.lower;
+  const groups = {};
+  CLASS_NAMES.filter(c => c !== '10th').forEach(c => {
+    const sheet = rowOf(c).map((k, i) => ({ date: D[i], title: NAME[k], subjects: subj(c, k), max: 20 }));
+    const key = JSON.stringify(sheet); (groups[key] = groups[key] || { sheet, classes: [] }).classes.push(c);
+  });
+  const upsert = e => { const i = S.exams.findIndex(x => x.id === e.id); if (i >= 0) S.exams[i] = { ...S.exams[i], ...e }; else S.exams.push(e); };
+  const order = c => CLASS_NAMES.slice().reverse().indexOf(c);
+  Object.values(groups).forEach(g => {
+    const cl = g.classes.sort((a, b) => order(a) - order(b));
+    const label = cl.length > 1 ? cl[0] + '–' + cl[cl.length - 1] : cl[0];
+    upsert({ id: 'ut3-' + cl.join('-').toLowerCase(), name: 'Unit Test 3 (Class ' + label + ')', date: g.sheet[0].date, to: g.sheet[g.sheet.length - 1].date, classes: cl, sheet: g.sheet });
+  });
+  // Class 10 now sits Pre-Board 1 alone on these dates (Class 9 writes UT-3 instead).
+  const ten = plan.nine.map((k, i) => ({ date: D[i], title: k === 'Sci' ? 'Science (Physics, Chemistry, Biology)' : NAME[k], subjects: subj('10th', k), max: 80 }));
+  upsert({ id: 'pb1', name: 'Pre-Board 1 (Class 10)', date: D[0], to: D[4], classes: ['10th'], sheet: ten });
+  const pb1 = S.exams.find(x => x.id === 'pb1'); if (pb1) delete pb1.reportDate;
+  S.exams.sort((a, b) => a.date.localeCompare(b.date));
+  S.cal = S.cal.filter(e => e.id !== 'bp2-res1');                       // "Pre-Board 1 results 15 Dec (9 & 10)" no longer true
+  set.plans[UT3_PLAN_ID] = Date.now();
+  log('Exam Plan', 'UT-3 (PG–9th) and Pre-Board 1 (Class 10) date sheet added: 7, 9, 11, 14, 16, 17 Dec 2026 — PG–5th English, EVS, Maths, Hindi; 6th–8th English, Science, Maths, Hindi, S.St., Sanskrit; 9th and 10th English, Science, Maths, Hindi, S.St. UT papers 20 marks, Pre-Board 80 (Principal can change)');
 }
 
 function boardAlerts(date) {
