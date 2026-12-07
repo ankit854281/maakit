@@ -1,0 +1,22 @@
+SET NAMES utf8mb4;
+CREATE TABLE IF NOT EXISTS mk_guest_chat_users (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ display_name VARCHAR(40) NOT NULL,
+ last_seen DATETIME NOT NULL,
+ INDEX (last_seen)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS mk_guest_chat_messages (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ sender_id BIGINT UNSIGNED NOT NULL,
+ recipient_id BIGINT UNSIGNED NOT NULL,
+ body VARCHAR(1000) NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX (sender_id,recipient_id,id),
+ INDEX (recipient_id,sender_id,id),
+ INDEX (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS mk_guest_chat_blocks (
+ user_id BIGINT UNSIGNED NOT NULL,
+ blocked_id BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY (user_id,blocked_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
