@@ -532,7 +532,7 @@ footer .low a{color:var(--saffron);font-weight:700}
 /* scroll reveal */
 .js .rv{opacity:0;transform:translateY(28px);transition:opacity .7s ease,transform .7s ease}
 .js .rv.in{opacity:1;transform:none}
-@media (max-width:640px){section.s{padding:60px 0}.hero{padding:30px 0 48px}header.top .chip{display:none}.wa-fab span{display:none}.wa-fab{padding:14px}}
+@media (max-width:640px){section.s{padding:60px 0}.hero{padding:30px 0 48px}header.top .chip:not(.chat-link){display:none}.wa-fab span{display:none}.wa-fab{padding:14px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.js .rv{opacity:1;transform:none}#mk-intro{display:none}}
 </style>
 </head>
@@ -558,6 +558,9 @@ footer .low a{color:var(--saffron);font-weight:700}
       <a class="chip" href="/register-business.php"><?= $ico('M3 10l1.5-5h15L21 10M4 10v10h16V10', 16) ?><?= $T('Join as a shop', 'दुकान जोड़िए') ?></a>
       <a class="chip" href="https://smartsarathi.in/sarathi.php"><?= $ico($si['bike'], 16) ?><?= $T('Join as Sarathi', 'सारथी बनिए') ?></a>
       <a class="chip" href="#investors"><?= $ico('M3 17l6-6 4 4 8-8M15 7h6v6', 16) ?><?= $T('Investors', 'निवेशक') ?></a>
+      <?php if (defined('MAAKIT_CHAT_ENABLED') && MAAKIT_CHAT_ENABLED === true): ?>
+        <a class="chip chat-link" href="/chat.php"><?= $T('Chat', 'चैट') ?></a>
+      <?php endif; ?>
       <div class="lang" role="group" aria-label="Language">
         <a href="<?= h(lang_url('en')) ?>" class="<?= is_hi() ? '' : 'on' ?>" lang="en">EN</a>
         <a href="<?= h(lang_url('hi')) ?>" class="<?= is_hi() ? 'on' : '' ?>" lang="hi">हिंदी</a>

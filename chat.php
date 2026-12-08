@@ -98,25 +98,32 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <header><div><a href="/">Maakit home</a><h1>Maakit Chat / बातचीत</h1></div><span id="online">Connecting…</span></header>
 <p id="status" role="status"></p>
 <section id="join" hidden><h2>Start chatting</h2><form id="joinform"><label>Nickname / अपना नाम<input id="name" required maxlength="50" minlength="2" autocomplete="off"></label><label><input type="checkbox" id="adult" required> I am 18 or older.</label><button>Join chat / जुड़ें</button></form><small>Use a nickname, not your phone number. No permanent account is created.</small></section>
-<section id="lobby" hidden><div class="line"><h2 id="welcome"></h2><button id="leave" class="quiet">Leave / बाहर जाएं</button></div><h3>Online people / ऑनलाइन लोग</h3><div id="people"></div></section>
+<section id="lobby" hidden><div class="line"><h2 id="welcome"></h2><button id="leave" class="quiet">Leave / बाहर जाएं</button></div><h3>Online people / ऑनलाइन लोग</h3><label>Search by nickname / नाम से खोजें<input id="people-search" type="search" maxlength="50" autocomplete="off"></label><div id="people"></div></section>
 <section id="chat" hidden><h2 id="peer"></h2><p id="pending"></p><div class="line"><button id="accept" hidden>Accept / स्वीकार करें</button><button id="end" class="quiet">End chat & delete / चैट मिटाएं</button><button id="block" class="quiet">Block / ब्लॉक</button></div><div id="messages" role="log" aria-live="polite"></div><form id="send" class="line"><input id="message" aria-label="Message" maxlength="1000" required autocomplete="off" placeholder="Type a message…"><button>Send / भेजें</button></form></section>
 <small>Only accepted one-to-one chats. End Chat removes messages for both from the active database. Offline for two minutes or no messages for 30 minutes also expires a chat (cleanup on next request). Screenshots, copies and hosting backups may remain. Not end-to-end encrypted. Do not share personal information. Block unwanted requests; <a href="/support.php">contact Maakit support</a> for abuse.</small>
 <script nonce="<?=h($nonce)?>">
 const csrf=<?=json_encode(csrf())?>,$=id=>document.getElementById(id);
-let room=null,me=null,after=0,busy=false,timer;
+let room=null,me=null,after=0,busy=false,timer,people=[];
 function show(id,yes){$(id).hidden=!yes}
 function status(s){$('status').textContent=s}
+function nicknameKey(value){return value.trim().normalize('NFC').toLowerCase()}
+function renderPeople(){
+ const query=nicknameKey($('people-search').value);
+ const matches=people.filter(person=>nicknameKey(person.name).includes(query));
+ $('people').replaceChildren();
+ for(const p of matches){const row=document.createElement('div');row.className='person';const name=document.createElement('span');name.textContent=p.name+' · '+p.id.slice(0,6);const b=document.createElement('button');b.textContent=Number(p.busy)?'Busy':'Chat';b.disabled=!!room||!!Number(p.busy);b.onclick=()=>act('invite',{peer:p.id});row.append(name,b);$('people').append(row)}
+ if(!matches.length)$('people').textContent=query?'No matching online people.':'No other online people yet.';
+}
 function render(d){
  $('online').textContent=d.online+' online';me=d.me;
  show('join',!me);show('lobby',!!me);show('chat',!!d.room);
- if(!me){room=null;after=0;$('messages').replaceChildren();return}
+ if(!me){room=null;after=0;people=[];$('people-search').value='';$('people').replaceChildren();$('messages').replaceChildren();return}
  $('welcome').textContent='Hello, '+me.name;
- $('people').replaceChildren();
- for(const p of d.people||[]){const row=document.createElement('div');row.className='person';const name=document.createElement('span');name.textContent=p.name+' · '+p.id.slice(0,6);const b=document.createElement('button');b.textContent=Number(p.busy)?'Busy':'Chat';b.disabled=!!d.room||!!Number(p.busy);b.onclick=()=>act('invite',{peer:p.id});row.append(name,b);$('people').append(row)}
- if(!d.people?.length)$('people').textContent='No other online people yet.';
  if(room?.id!==d.room?.id){$('messages').replaceChildren();$('message').value='';after=0}
  if(room&&!d.room)status('Chat ended. Messages removed.');
  room=d.room;
+ people=d.people||[];
+ renderPeople();
  if(!room)return;
  $('peer').textContent=room.name;
  $('pending').textContent=room.accepted?'Private conversation':room.incoming?'Incoming chat request':'Waiting for acceptance…';
@@ -130,6 +137,7 @@ async function act(action,extra={}){
  catch(e){status('Connection lost. Retrying…');$('messages').replaceChildren();after=0;return false}
  finally{busy=false;timer=setTimeout(()=>act('poll'),3000)}
 }
+$('people-search').oninput=renderPeople;
 $('joinform').onsubmit=e=>{e.preventDefault();act('join',{name:$('name').value,adult:$('adult').checked?'yes':'no'})};
 $('accept').onclick=()=>act('accept');
 $('end').onclick=()=>{if(confirm('End this chat and delete messages for both?'))act('end')};
