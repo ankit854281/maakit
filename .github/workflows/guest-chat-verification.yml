@@ -1,0 +1,98 @@
+name: Isolated guest chat verification
+on:
+  push:
+    branches: [test/guest-chat-rollout]
+permissions:
+  contents: read
+jobs:
+  two-guests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PHP MySQL extension
+        run: sudo apt-get update -qq && sudo apt-get install -y php-mysql
+      - name: Verify guest chat using a disposable database
+        run: |
+          docker run -d --name maakit-chat-db -p 127.0.0.1:33147:3306 -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_ROOT_HOST=% -e MARIADB_DATABASE=maakit_test mariadb:10.11
+          for attempt in {1..30}; do
+            if docker exec maakit-chat-db healthcheck.sh --connect --innodb_initialized; then break; fi
+            sleep 2
+          done
+          docker exec maakit-chat-db healthcheck.sh --connect --innodb_initialized
+          docker exec -i maakit-chat-db mariadb -uroot maakit_test < sql/maakit-chat.sql
+          docker exec -i maakit-chat-db mariadb -uroot maakit_test < sql/maakit-chat.sql
+          mkdir -p config
+          printf '%s\n' '<?php' > config/config.php
+          cat > config.php <<'PHP'
+          <?php
+          define('DB_HOST', '127.0.0.1;port=33147');
+          define('DB_NAME', 'maakit_test');
+          define('DB_USER', 'root');
+          define('DB_PASS', '');
+          define('MAAKIT_CHAT_ENABLED', true);
+          PHP
+          php -l chat.php
+          php -l index.php
+          php -S 127.0.0.1:8147 > "$RUNNER_TEMP/chat-php.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/chat-php.log"' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:8147/chat.php -o /dev/null
+          cat > guest-chat-test.cjs <<'NODE'
+          const assert = require('node:assert/strict');
+          const { readFileSync } = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+          
+          const url = 'http://127.0.0.1:8147/chat.php';
+          const client = 'mariadb';
+          
+          async function session() {
+            const response = await fetch(url);
+            assert.equal(response.status, 200);
+            const cookie = response.headers.get('set-cookie')?.split(';')[0];
+            const csrf = (await response.text()).match(/const csrf="([a-f\d]+)"/)?.[1];
+            assert.ok(cookie && csrf);
+            return { cookie, async act(action, fields = {}) {
+              const response = await fetch(url, {
+                method: 'POST', headers: { cookie },
+                body: new URLSearchParams({ action, csrf, ...fields }),
+              });
+              const body = await response.text();
+              assert.equal(response.status, 200, body);
+              return JSON.parse(body);
+            } };
+          }
+          
+          async function check() {
+            const guests = await Promise.all([session(), session()]);
+            const [amy, ravi] = guests;
+            assert.notEqual(amy.cookie, ravi.cookie);
+            const a = await amy.act('join', { name: 'Amy Demo', adult: 'yes' });
+            const b = await ravi.act('join', { name: 'रवि डेमो', adult: 'yes' });
+            assert.equal(a.me.name, 'Amy Demo');
+            assert.equal(b.me.name, 'रवि डेमो');
+            assert.ok((await amy.act('poll')).people.some(p => p.id === b.me.id));
+            const invite = await amy.act('invite', { peer: b.me.id });
+            assert.equal(invite.room.accepted, false);
+            const room = invite.room.id;
+            assert.equal((await ravi.act('poll')).room.incoming, true);
+            assert.equal((await ravi.act('accept', { room })).room.accepted, true);
+            const body = 'Hello from the two-session test';
+            assert.equal((await amy.act('send', { room, body })).messages.at(-1).body, body);
+            assert.equal((await ravi.act('poll', { room })).messages.at(-1).body, body);
+            assert.equal((await ravi.act('end', { room })).room, null);
+            const ended = await amy.act('poll', { room });
+            assert.equal(ended.room, null);
+            assert.deepEqual(ended.messages, []);
+            const count = execFileSync('docker', ['exec', 'maakit-chat-db', client, '--user=root', '--batch', '--skip-column-names', 'maakit_test', '-e', `SELECT COUNT(*) FROM mkchat_messages WHERE room='${room}'`], { encoding: 'utf8' });
+            assert.equal(count.trim(), '0');
+            const home = await fetch(new URL('/', url));
+            assert.equal(home.status, 200);
+            assert.match(await home.text(), /class="chip chat-link" href="\/chat\.php"/);
+            assert.match(readFileSync('chat.php', 'utf8'), /id="people-search"/);
+            console.log('PASS: independent guests, join, invite, accept, send, receive, end, database deletion, homepage link and search field');
+          }
+          
+          check().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
+          node guest-chat-test.cjs
