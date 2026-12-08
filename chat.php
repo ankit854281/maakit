@@ -1,6 +1,11 @@
 <?php
 // Maakit temporary, text-only guest chat. No customer/staff identity is reused.
 require_once __DIR__.'/inc/fn.php';
+// Release only after the hosting operator enables the beta in private config.php.
+if (!defined('MAAKIT_CHAT_ENABLED') || MAAKIT_CHAT_ENABLED !== true) {
+ header('Cache-Control: no-store'); header('X-Robots-Tag: noindex'); http_response_code(503);
+ exit('Maakit Chat is not enabled yet.');
+}
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: no-referrer');
