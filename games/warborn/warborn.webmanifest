@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "WAR BORN — Realms & Legends",
+  "short_name": "WAR BORN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "theme_color": "#101923",
+  "background_color": "#101923",
+  "description": "Offline fantasy archery, campaign and army battles.",
+  "icons": [
+    {
+      "src": "./warborn-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
