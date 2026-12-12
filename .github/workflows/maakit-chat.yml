@@ -1,0 +1,50 @@
+name: Maakit Chat
+on:
+  pull_request:
+    paths:
+      - 'chat.php'
+      - 'sql/maakit-chat.sql'
+      - '.github/jaanch/maakit-chat-flow.php'
+      - '.github/workflows/maakit-chat.yml'
+      - 'inc/**'
+      - 'config/**'
+      - 'middleware/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guest-chat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      db:
+        image: mariadb:10.11
+        env:
+          MYSQL_ROOT_PASSWORD: chat_ci_only
+          MYSQL_DATABASE: maakit_jaanch
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pchat_ci_only"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, curl
+          coverage: none
+      - name: Local test configuration (not production)
+        run: |
+          cat > config.php <<'PHP'
+          <?php
+          define('DB_HOST', '127.0.0.1:3306');
+          define('DB_NAME', 'maakit_jaanch');
+          define('DB_USER', 'root');
+          define('DB_PASS', 'chat_ci_only');
+          PHP
+      - name: Chat PHP syntax
+        run: |
+          php -l chat.php
+          php -l .github/jaanch/maakit-chat-flow.php
+      - name: Three isolated chat sessions
+        run: php .github/jaanch/maakit-chat-flow.php
