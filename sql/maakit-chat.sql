@@ -32,3 +32,23 @@ CREATE TABLE IF NOT EXISTS mkchat_blocks (
  FOREIGN KEY(owner) REFERENCES mkchat_people(id) ON DELETE CASCADE,
  FOREIGN KEY(peer) REFERENCES mkchat_people(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- V4 optional, ephemeral room metadata. Safe to apply to an existing installation.
+CREATE TABLE IF NOT EXISTS mkchat_state (
+ room CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ person CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ delivered BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ read_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ typing_until DATETIME NULL,
+ PRIMARY KEY(room,person),
+ FOREIGN KEY(room) REFERENCES mkchat_rooms(id) ON DELETE CASCADE,
+ FOREIGN KEY(person) REFERENCES mkchat_people(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS mkchat_reactions (
+ message_id BIGINT UNSIGNED NOT NULL,
+ person CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ emoji VARCHAR(16) NOT NULL,
+ PRIMARY KEY(message_id,person),
+ FOREIGN KEY(message_id) REFERENCES mkchat_messages(id) ON DELETE CASCADE,
+ FOREIGN KEY(person) REFERENCES mkchat_people(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
