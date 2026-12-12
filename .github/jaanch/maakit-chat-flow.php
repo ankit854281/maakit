@@ -46,10 +46,22 @@ try{
  $sent=mc_action($base,$a,'send',['room'=>$room,'body'=>'Synthetic hello']);
  mc_check(count($sent['messages'])===1,'sender receives own message');
  $received=mc_action($base,$b,'poll',['room'=>$room]);mc_check(($received['messages'][0]['body']??'')==='Synthetic hello','recipient receives message');
+ $mid=(string)$received['messages'][0]['id'];
+ mc_check(!empty($received['v4']),'V4 tables enabled');
+ $ack=mc_action($base,$b,'poll',['room'=>$room,'after'=>$mid,'read_after'=>$mid,'typing'=>'yes']);
+ $seen=mc_action($base,$a,'poll',['room'=>$room,'after'=>$mid]);
+ mc_check((string)$seen['room']['peerRead']===$mid&&(string)$seen['room']['peerDelivered']===$mid&&!empty($seen['room']['typing']),'peer receipts and typing');
+ $react=mc_action($base,$b,'react',['room'=>$room,'message_id'=>$mid,'emoji'=>'❤️']);
+ mc_check(($react['reactions'][0]['emoji']??'')==='❤️','reaction saved');
+ $seen=mc_action($base,$a,'poll',['room'=>$room]);
+ mc_check(($seen['reactions'][0]['emoji']??'')==='❤️','peer reaction visible');
+ [$status,$bad]=mc_http($base,$c,['action'=>'react','room'=>$room,'message_id'=>$mid,'emoji'=>'👍']);mc_check(isset($bad['error']),'third guest cannot react');
  $outsider=mc_action($base,$c,'poll',['room'=>$room]);mc_check(empty($outsider['messages'])&&empty($outsider['room']),'third guest cannot read');
  [$status,$bad]=mc_http($base,$c,['action'=>'send','room'=>$room,'body'=>'forbidden']);mc_check(isset($bad['error']),'third guest cannot send');
  mc_action($base,$b,'end',['room'=>$room]);$ended=mc_action($base,$a,'poll',['room'=>$room]);mc_check(empty($ended['room'])&&empty($ended['messages']),'end removes conversation for both');
  $q=$pdo->prepare('SELECT COUNT(*) FROM mkchat_messages WHERE room=?');$q->execute([$room]);mc_check((int)$q->fetchColumn()===0,'server deleted messages');
+ $q=$pdo->prepare('SELECT COUNT(*) FROM mkchat_reactions WHERE message_id=?');$q->execute([$mid]);mc_check((int)$q->fetchColumn()===0,'reactions deleted with messages');
+ $q=$pdo->prepare('SELECT COUNT(*) FROM mkchat_state WHERE room=?');$q->execute([$room]);mc_check((int)$q->fetchColumn()===0,'receipt and typing metadata deleted with room');
  foreach([&$a,&$b,&$c] as &$s)mc_action($base,$s,'leave');unset($s);
  echo "Guest chat: consent, CSRF, isolation, message delivery and deletion passed\n";
 }finally{proc_terminate($proc);proc_close($proc);@unlink($flag);@unlink($log);}
