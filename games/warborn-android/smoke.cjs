@@ -1,0 +1,47 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
+(async()=>{
+const root=path.resolve(__dirname,'../warborn');
+const server=http.createServer((req,res)=>{const file=new URL(req.url,'http://localhost').pathname==='/'?'index.html':new URL(req.url,'http://localhost').pathname.slice(1);if(!['index.html','warborn.webmanifest','warborn-icon.svg','warborn-sw.js'].includes(file)){res.writeHead(404);res.end();return}res.setHeader('Content-Type',file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript':file.endsWith('.svg')?'image/svg+xml':'application/manifest+json');res.end(fs.readFileSync(path.join(root,file)))});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+let browser;
+try{
+browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const page=await browser.newPage({viewport:{width:1280,height:720}}),errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+await page.goto('http://127.0.0.1:'+server.address().port+'/');
+await page.locator('#startMain').click();
+await page.waitForFunction(()=>state==='play'&&!document.getElementById('battle').hidden);
+assert.equal(await page.evaluate(()=>mode),'campaign');
+await page.locator('#timeButton9').click();
+assert.ok(await page.evaluate(()=>timeCD9>0));
+await page.evaluate(()=>goLobby());
+await page.locator('.nav [data-screen="realm"]').click();
+await page.locator('#realmBuildings9 button').first().click();
+assert.equal(await page.evaluate(()=>realm9.buildings.palace),1);
+await page.locator('.nav [data-screen="creator"]').click();
+await page.selectOption('#creatorEnemies9','3');
+await page.selectOption('#creatorAllies9','2');
+await page.selectOption('#creatorBoss9','2');
+await page.locator('#creatorLaunch9').click();
+assert.deepEqual(await page.evaluate(()=>[enemies.length,allies.length,enemy.bossKind9]),[3,2,2]);
+await page.locator('#formButton9').click();
+assert.ok(await page.evaluate(()=>formTime9>0));
+await page.evaluate(()=>{for(const e of enemies)kill(e)});
+await page.waitForFunction(()=>state==='over',{},{timeout:12000});
+assert.ok((await page.locator('#headline').innerText()).includes('VICTORY'));
+await page.evaluate(()=>goLobby());
+await page.locator('[data-screen="empire"]').click();
+await page.locator('#empDeploy').click();
+await page.waitForTimeout(1500);
+assert.equal(await page.locator('#empBattle').isVisible(),true);
+await page.locator('#empBack').click();
+await page.setViewportSize({width:390,height:844});
+await page.waitForFunction(()=>document.getElementById('app').inert);
+await page.setViewportSize({width:1280,height:720});
+await page.waitForFunction(()=>!document.getElementById('app').inert);
+assert.deepEqual(errors,[]);
+console.log('PASS campaign, time power, kingdom purchase, creator squad/boss/form/victory, empire and landscape gate');
+}finally{if(browser)await browser.close();server.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

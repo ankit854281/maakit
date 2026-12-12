@@ -1,0 +1,47 @@
+name: WAR BORN Android test APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'games/warborn/**'
+      - 'games/warborn-android/**'
+      - '.github/workflows/warborn-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: warborn-android
+  cancel-in-progress: true
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Browser smoke tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/warborn-tests" playwright@1.51.1
+          "$RUNNER_TEMP/warborn-tests/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/warborn-tests/node_modules" node games/warborn-android/smoke.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Package offline assets
+        run: |
+          mkdir -p games/warborn-android/app/src/main/assets/www
+          cp games/warborn/index.html games/warborn/warborn.webmanifest games/warborn/warborn-icon.svg games/warborn/warborn-sw.js games/warborn-android/app/src/main/assets/www/
+      - name: Build debug APK
+        working-directory: games/warborn-android
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: warborn-android-test-apk
+          path: games/warborn-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

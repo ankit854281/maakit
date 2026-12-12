@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='warborn-realms-9-0-0';
+const CACHE='warborn-realms-9-1-0';
 const scope=new URL(self.registration.scope);
 const urls=['./','./index.html','./warborn.webmanifest','./warborn-icon.svg'].map(x=>new URL(x,scope).href);
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(urls)).then(()=>self.skipWaiting()))});
